@@ -1,0 +1,9 @@
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #14120f; color: #e8e2d6; }
+main { max-width: 960px; margin: 2rem auto; padding: 0 1rem; }
+h1 small { font-size: 0.5em; color: #9a917e; font-weight: 400; }
+table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+th, td { border-bottom: 1px solid #3a352b; padding: 0.4rem 0.6rem; text-align: right; }
+th:nth-child(2), td:nth-child(2) { text-align: left; }
+tr.best td { color: #f2c46d; }
+input[type='range'] { display: block; width: 100%; margin-top: 0.5rem; }
+.note { color: #9a917e; font-size: 0.9em; }

@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Run core correctness tests on core-engine save",
+      "trigger": "PostFileSave",
+      "description": "Runs the Vitest + fast-check core suite whenever a file under src/core is saved.",
+      "matcher": "src/core/.*\\.ts$",
+      "action": {
+        "type": "command",
+        "command": "npm run test:core",
+        "timeout": 120
+      }
+    }
+  ]
+}

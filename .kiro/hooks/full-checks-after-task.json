@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Run full tests and build after a spec task completes",
+      "trigger": "PostTaskExec",
+      "description": "After a spec task is marked completed, run all tests and a typechecked build.",
+      "action": {
+        "type": "command",
+        "command": "npm run test && npm run build",
+        "timeout": 300
+      }
+    }
+  ]
+}

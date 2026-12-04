@@ -1,9 +1,10 @@
 import React from 'react';
 import type { CutProblem, FutureScenario } from '../../core';
 import { placePartInRegion } from '../../core';
-import type { MaterialCapabilityMapData } from '../decisionBridge';
+import type { CapabilityComparison, PlanCapability } from '../decisionBridge';
 import { formatArea, formatCostMinor, formatPct } from '../presets';
 import type { PlanBundle } from '../types';
+import { CapabilityMapPanel } from './CapabilityMapPanel';
 import { OffcutInventoryPanel } from './OffcutInventoryPanel';
 
 interface CapabilityViewProps {
@@ -12,7 +13,10 @@ interface CapabilityViewProps {
   bundles: PlanBundle[];
   planA: PlanBundle | null;
   planB: PlanBundle | null;
-  capabilityMapData?: Record<string, MaterialCapabilityMapData>;
+  capabilityComparison: CapabilityComparison | null;
+  planACapability: PlanCapability | null;
+  capabilityCanRotate?: boolean;
+  onToggleCapabilityRotate?: () => void;
   onPromoteOffcutToStock: (offcut: { id: string; width: number; height: number }) => void;
 }
 
@@ -22,11 +26,12 @@ export const CapabilityView: React.FC<CapabilityViewProps> = ({
   bundles,
   planA,
   planB,
-  capabilityMapData,
+  capabilityComparison,
+  planACapability,
+  capabilityCanRotate = true,
+  onToggleCapabilityRotate,
   onPromoteOffcutToStock,
 }) => {
-  const hasExternalMap = Boolean(capabilityMapData && Object.keys(capabilityMapData).length > 0);
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* Live Engine Capability Matrix (computed from src/core) */}
@@ -105,7 +110,7 @@ export const CapabilityView: React.FC<CapabilityViewProps> = ({
         </div>
       </section>
 
-      {/* Proportional SVG Offcut Envelope Comparison + Integration Mount for Material Capability Map */}
+      {/* Proportional SVG Offcut Envelope Comparison + 2D Material Capability Map */}
       <div className="view-grid-2">
         <section className="panel" aria-label="Offcut Envelope Comparison">
           <div className="panel-header">
@@ -168,53 +173,25 @@ export const CapabilityView: React.FC<CapabilityViewProps> = ({
           </div>
         </section>
 
-        {/* Integration Mount: Claude's Material Capability Map (src/decision) */}
-        <section className="panel" aria-label="Material Capability Map Integration">
-          <div className="panel-header">
-            <div className="panel-title">
-              <span>Material Capability Map</span>
-              <span className={`badge ${hasExternalMap ? 'badge-success' : 'badge-amber'}`}>
-                {hasExternalMap ? 'src/decision Connected' : 'Awaiting src/decision'}
-              </span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {onToggleCapabilityRotate && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${capabilityCanRotate ? 'btn-teal' : ''}`}
+                onClick={onToggleCapabilityRotate}
+                aria-pressed={capabilityCanRotate}
+              >
+                Map Rotation: {capabilityCanRotate ? '90° Allowed' : 'Grain Locked'}
+              </button>
             </div>
-          </div>
-          <div style={{ padding: 12 }}>
-            {hasExternalMap && capabilityMapData ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {Object.values(capabilityMapData).map((entry) => (
-                  <div key={entry.planId} className="engine-status-box">
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <strong className="mono">{entry.planId}</strong>
-                      <span className="mono">
-                        Max {entry.maxFeasibleWidthMm}×{entry.maxFeasibleHeightMm} mm
-                      </span>
-                    </div>
-                    <div className="mono" style={{ color: 'var(--ink-muted)' }}>
-                      Envelope: {formatArea(entry.envelopeAreaMm2)}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="integration-slot">
-                <div className="integration-slot-head">
-                  <strong className="mono" style={{ fontSize: 12 }}>
-                    src/decision · MaterialCapabilityMapData
-                  </strong>
-                  <span className="badge">Integration Ready</span>
-                </div>
-                <p style={{ margin: 0, fontSize: 12, color: 'var(--ink-secondary)' }}>
-                  Prepared integration slot for Claude Code&apos;s continuous 2D feasible-part capability frontier
-                  surface across `(width, height)` space. No synthetic capability surfaces are fabricated before
-                  `src/decision` lands.
-                </p>
-                <pre className="code-block">
-                  {`interface MaterialCapabilityMapData {\n  planId: string;\n  maxFeasibleWidthMm: number;\n  maxFeasibleHeightMm: number;\n  envelopeAreaMm2: number;\n  points?: Array<{ width; height; feasibleOnOffcuts; additionalCostMinor }>;\n}`}
-                </pre>
-              </div>
-            )}
-          </div>
-        </section>
+          )}
+          <CapabilityMapPanel
+            comparison={capabilityComparison}
+            singleCapability={planACapability}
+            scenarios={scenarios}
+          />
+        </div>
       </div>
 
       {/* Offcut Inventory Thumbnails */}

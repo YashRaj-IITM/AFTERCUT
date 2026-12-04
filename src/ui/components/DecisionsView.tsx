@@ -1,9 +1,12 @@
 import React from 'react';
 import { NO_ORDER_ID, type CutProblem, type FutureScenario, type RankingResult } from '../../core';
-import type { DecisionModuleBundle } from '../decisionBridge';
+import type { DecisionSuiteData } from '../decisionBridge';
 import { formatArea, formatBpAsPercent, formatCostMinor, formatCostScaled } from '../presets';
 import type { PlanBundle } from '../types';
 import { CostCrossoverChart } from './CostCrossoverChart';
+import { DecisionAtlasPanel } from './DecisionAtlasPanel';
+import { DecisionLedgerPanel } from './DecisionLedgerPanel';
+import { ParetoAnalysisPanel } from './ParetoAnalysisPanel';
 
 interface DecisionsViewProps {
   problem: CutProblem;
@@ -12,7 +15,11 @@ interface DecisionsViewProps {
   bundles: PlanBundle[];
   planA: PlanBundle | null;
   planB: PlanBundle | null;
-  externalModules: DecisionModuleBundle | null;
+  decisionSuite: DecisionSuiteData | null;
+  cvarAlphaBp?: number;
+  robustBoxMarginBp?: number;
+  onChangeCvarAlphaBp?: (bp: number) => void;
+  onChangeRobustBoxMarginBp?: (bp: number) => void;
   onSelectPlanA: (id: string) => void;
   onSelectPlanB: (id: string) => void;
 }
@@ -24,7 +31,11 @@ export const DecisionsView: React.FC<DecisionsViewProps> = ({
   bundles,
   planA,
   planB,
-  externalModules,
+  decisionSuite,
+  cvarAlphaBp = 9000,
+  robustBoxMarginBp = 1500,
+  onChangeCvarAlphaBp,
+  onChangeRobustBoxMarginBp,
   onSelectPlanA,
   onSelectPlanB,
 }) => {
@@ -140,142 +151,56 @@ export const DecisionsView: React.FC<DecisionsViewProps> = ({
         planBLabel={planB?.plan.id ?? 'Plan B'}
       />
 
-      {/* Integration Mounts for Claude Code's src/decision modules (no fabricated data) */}
-      <div className="view-grid-2">
-        {/* EVPI Integration Slot */}
-        <section className="panel" aria-label="EVPI Integration Module">
-          <div className="panel-header">
-            <div className="panel-title">
-              <span>EVPI · Expected Value of Perfect Information</span>
-              <span className={`badge ${externalModules?.evpi ? 'badge-success' : 'badge-amber'}`}>
-                {externalModules?.evpi ? 'src/decision Connected' : 'Awaiting src/decision'}
-              </span>
+      {/* Decision Science Analysis Controls */}
+      {(onChangeCvarAlphaBp || onChangeRobustBoxMarginBp) && (
+        <div className="replay-bar" role="region" aria-label="Decision Science Parameters">
+          {onChangeCvarAlphaBp && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span className="preset-label">CVaR Tail α:</span>
+              {([8000, 9000, 9500] as const).map((alpha) => (
+                <button
+                  key={alpha}
+                  type="button"
+                  className={`btn btn-sm ${cvarAlphaBp === alpha ? 'btn-teal' : ''}`}
+                  onClick={() => onChangeCvarAlphaBp(alpha)}
+                >
+                  {alpha / 100}%
+                </button>
+              ))}
             </div>
-          </div>
-          <div style={{ padding: 12 }}>
-            {externalModules?.evpi ? (
-              <div className="engine-status-box">
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span>Imperfect Info Expected Cost</span>
-                  <strong className="mono">{formatCostMinor(externalModules.evpi.expectedCostWithImperfectInfoMinor)}</strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span>Perfect Info Expected Cost</span>
-                  <strong className="mono">{formatCostMinor(externalModules.evpi.expectedCostWithPerfectInfoMinor)}</strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span>EVPI</span>
-                  <strong className="mono" style={{ color: 'var(--teal)' }}>
-                    {formatCostMinor(externalModules.evpi.evpiMinor)}
-                  </strong>
-                </div>
-              </div>
-            ) : (
-              <div className="integration-slot">
-                <div className="integration-slot-head">
-                  <strong className="mono" style={{ fontSize: 12 }}>
-                    src/decision · EvpiBreakdown
-                  </strong>
-                  <span className="badge">Integration Ready</span>
-                </div>
-                <p style={{ margin: 0, fontSize: 12, color: 'var(--ink-secondary)' }}>
-                  Integration mount ready for Claude Code&apos;s exact EVPI solver (`EvpiBreakdown`). Values are
-                  intentionally withheld until `src/decision` is present.
-                </p>
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* Decision Atlas Integration Slot */}
-        <section className="panel" aria-label="Decision Atlas Integration Module">
-          <div className="panel-header">
-            <div className="panel-title">
-              <span>Decision Atlas</span>
-              <span className={`badge ${externalModules?.atlas ? 'badge-success' : 'badge-amber'}`}>
-                {externalModules?.atlas ? 'src/decision Connected' : 'Awaiting src/decision'}
-              </span>
-            </div>
-          </div>
-          <div style={{ padding: 12 }}>
-            {externalModules?.atlas ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {externalModules.atlas.regimes.map((reg) => (
-                  <div key={reg.id} className="engine-status-box">
-                    <strong className="mono">{reg.winningPlanId}</strong>
-                    <span className="mono">{reg.probabilityRangeLabel}</span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="integration-slot">
-                <div className="integration-slot-head">
-                  <strong className="mono" style={{ fontSize: 12 }}>
-                    src/decision · DecisionAtlasData
-                  </strong>
-                  <span className="badge">Integration Ready</span>
-                </div>
-                <p style={{ margin: 0, fontSize: 12, color: 'var(--ink-secondary)' }}>
-                  Integration mount ready for multi-dimensional probability-regime phase maps (`DecisionAtlasData`).
-                </p>
-              </div>
-            )}
-          </div>
-        </section>
-      </div>
-
-      {/* Decision Ledger Integration Slot */}
-      <section className="panel" aria-label="Decision Ledger Integration Module">
-        <div className="panel-header">
-          <div className="panel-title">
-            <span>Decision Ledger</span>
-            <span className={`badge ${externalModules?.ledger ? 'badge-success' : 'badge-amber'}`}>
-              {externalModules?.ledger ? `${externalModules.ledger.length} Records` : 'Awaiting src/decision'}
-            </span>
-          </div>
-        </div>
-        <div style={{ padding: 12 }}>
-          {externalModules?.ledger ? (
-            <div className="data-table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th className="align-left">Timestamp</th>
-                    <th className="align-left">Chosen Plan</th>
-                    <th>Expected Cost</th>
-                    <th>Max Regret</th>
-                    <th className="align-left">Rationale</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {externalModules.ledger.map((e) => (
-                    <tr key={e.id}>
-                      <td className="align-left">{e.timestampIso}</td>
-                      <td className="align-left">{e.chosenPlanId}</td>
-                      <td>{formatCostMinor(e.expectedCostMinor)}</td>
-                      <td>{formatCostMinor(e.maxRegretMinor)}</td>
-                      <td className="align-left">{e.rationale}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div className="integration-slot">
-              <div className="integration-slot-head">
-                <strong className="mono" style={{ fontSize: 12 }}>
-                  src/decision · DecisionLedgerEntry[]
-                </strong>
-                <span className="badge">Integration Ready</span>
-              </div>
-              <p style={{ margin: 0, fontSize: 12, color: 'var(--ink-secondary)' }}>
-                Prepared ledger table bound to `DecisionLedgerEntry[]`. Will record immutable counterfactual rationale,
-                verified plan hashes, and realized outcomes once `src/decision` is connected.
-              </p>
+          )}
+          {onChangeRobustBoxMarginBp && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span className="preset-label">Robust Uncertainty Box:</span>
+              {([500, 1000, 1500, 2500] as const).map((margin) => (
+                <button
+                  key={margin}
+                  type="button"
+                  className={`btn btn-sm ${robustBoxMarginBp === margin ? 'btn-primary' : ''}`}
+                  onClick={() => onChangeRobustBoxMarginBp(margin)}
+                >
+                  ±{margin / 100}%
+                </button>
+              ))}
             </div>
           )}
         </div>
-      </section>
+      )}
+
+      {/* src/decision Integration Panels: Decision Ledger (EVPI + CVaR + Baseline), Decision Atlas + Boundary + Robust, Pareto */}
+      <DecisionLedgerPanel
+        ledger={decisionSuite?.ledger ?? null}
+        onSelectPlanA={onSelectPlanA}
+        onSelectPlanB={onSelectPlanB}
+      />
+
+      <DecisionAtlasPanel
+        atlas={decisionSuite?.atlas ?? null}
+        boundary={decisionSuite?.boundary ?? null}
+        robust={decisionSuite?.robust ?? null}
+      />
+
+      <ParetoAnalysisPanel pareto={decisionSuite?.pareto ?? null} />
     </div>
   );
 };

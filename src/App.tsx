@@ -9,6 +9,7 @@ import {
   type FutureScenario,
   type OffcutRecord,
 } from './core';
+import * as decisionEngine from './decision';
 import { extractCutSequence } from './ui/cutSequence';
 import { CaliperMark, ResetIcon } from './ui/components/Icons';
 import { ProblemInspector } from './ui/components/ProblemInspector';
@@ -16,6 +17,7 @@ import { CompareView } from './ui/components/CompareView';
 import { CapabilityView } from './ui/components/CapabilityView';
 import { DecisionsView } from './ui/components/DecisionsView';
 import { VerifyView } from './ui/components/VerifyView';
+import { evaluateDecisionSuite } from './ui/decisionBridge';
 import { PRESETS, cloneProblem, cloneScenarios } from './ui/presets';
 import { defaultLabState, loadLabState, saveLabState } from './ui/storage';
 import type { NavTab, PersistedLabState, PlanBundle, PresetId } from './ui/types';
@@ -34,6 +36,11 @@ export function App() {
   // Cut replay state (null = show completed layout)
   const [replayStep, setReplayStep] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+
+  // Decision science analysis controls
+  const [capabilityCanRotate, setCapabilityCanRotate] = useState(true);
+  const [robustBoxMarginBp, setRobustBoxMarginBp] = useState(1500);
+  const [cvarAlphaBp, setCvarAlphaBp] = useState(9000);
 
   // Persist lab state to localStorage
   useEffect(() => {
@@ -96,6 +103,36 @@ export function App() {
 
     return { planA: slotA, planB: counterfactual };
   }, [bundles, lab.selectedPlanAId, lab.selectedPlanBId]);
+
+  const decisionSuite = useMemo(() => {
+    const probabilityIntervals = lab.scenarios.map((s) => ({
+      scenarioId: s.id,
+      minBp: Math.max(0, s.probabilityBp - robustBoxMarginBp),
+      maxBp: Math.min(10000, s.probabilityBp + robustBoxMarginBp),
+    }));
+    return evaluateDecisionSuite(
+      decisionEngine,
+      lab.problem,
+      generation.candidates,
+      lab.scenarios,
+      planA?.plan ?? null,
+      planB?.plan ?? null,
+      {
+        cvarAlphaBp,
+        capabilityCanRotate,
+        probabilityIntervals,
+      },
+    );
+  }, [
+    lab.problem,
+    generation.candidates,
+    lab.scenarios,
+    planA,
+    planB,
+    cvarAlphaBp,
+    capabilityCanRotate,
+    robustBoxMarginBp,
+  ]);
 
   const maxReplaySteps = useMemo(() => {
     const countA = planA ? extractCutSequence(planA.plan).length : 0;
@@ -359,6 +396,10 @@ export function App() {
               bundles={bundles}
               planA={planA}
               planB={planB}
+              capabilityComparison={decisionSuite?.capabilityComparison ?? null}
+              planACapability={decisionSuite?.planACapability ?? null}
+              capabilityCanRotate={capabilityCanRotate}
+              onToggleCapabilityRotate={() => setCapabilityCanRotate((v) => !v)}
               onPromoteOffcutToStock={handlePromoteOffcutToStock}
             />
           )}
@@ -371,7 +412,11 @@ export function App() {
               bundles={bundles}
               planA={planA}
               planB={planB}
-              externalModules={null}
+              decisionSuite={decisionSuite}
+              cvarAlphaBp={cvarAlphaBp}
+              robustBoxMarginBp={robustBoxMarginBp}
+              onChangeCvarAlphaBp={setCvarAlphaBp}
+              onChangeRobustBoxMarginBp={setRobustBoxMarginBp}
               onSelectPlanA={(id) => setLab((s) => ({ ...s, selectedPlanAId: id }))}
               onSelectPlanB={(id) => setLab((s) => ({ ...s, selectedPlanBId: id }))}
             />

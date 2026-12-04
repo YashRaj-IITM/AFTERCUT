@@ -10,6 +10,7 @@ import type {
   VerificationResult,
 } from '../../core';
 import { buildReplayState, countLayoutCuts, extractTreeGeometry } from '../cutSequence';
+import { resolveGhostTarget } from '../ghostTarget';
 import { formatArea, formatCostMinor } from '../presets';
 import type { HoveredElement } from '../types';
 
@@ -102,15 +103,14 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
 
   const ghostPlacement = activeGhostOutcome?.placement ?? null;
 
-  const ghostSheetOffcutTarget = useMemo<PlacedOffcut | null>(() => {
-    if (!ghostPlacement || ghostPlacement.kind !== 'existing-offcut') return null;
-    return verified.offcuts.find((o) => o.id === ghostPlacement.offcutId) ?? null;
-  }, [ghostPlacement, verified.offcuts]);
-
-  const ghostInventoryTarget = useMemo(() => {
-    if (!ghostPlacement || ghostPlacement.kind !== 'existing-offcut' || ghostSheetOffcutTarget) return null;
-    return (problem.inventory ?? []).find((o) => o.id === ghostPlacement.offcutId) ?? null;
-  }, [ghostPlacement, ghostSheetOffcutTarget, problem.inventory]);
+  // Resolve by source sheet + absolute region (core lineage), not by id: the core namespaces produced
+  // offcut ids (r:sheet-1/o2) while the verifier reports raw ids (sheet-1/o2).
+  const ghostTarget = useMemo(
+    () => resolveGhostTarget(ghostPlacement, verified, problem.inventory),
+    [ghostPlacement, verified, problem.inventory],
+  );
+  const ghostSheetOffcutTarget = ghostTarget?.kind === 'sheet-offcut' ? ghostTarget : null;
+  const ghostInventoryTarget = ghostTarget?.kind === 'inventory' ? ghostTarget.item : null;
 
   const renderRectTextFits = (rectPxW: number, rectPxH: number) => rectPxW >= 40 && rectPxH >= 20;
 
@@ -156,19 +156,31 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
       mode === 'normal' && ghostSheetOffcutTarget && ghostSheetOffcutTarget.sheetId === sheetId
         ? ghostSheetOffcutTarget
         : null;
+    // Kerf strips come from the placement tree laid into the host region; the part rectangle itself is
+    // the core's verified absolute partRect (local to the panel for inventory pieces).
     const ghostSubGeom =
       targetOffcut && ghostPlacement && ghostPlacement.kind === 'existing-offcut' && activeGhostScenario
-        ? extractTreeGeometry(ghostPlacement.tree, targetOffcut.rect, problem.kerf, targetOffcut.id)
+        ? {
+            partRect: targetOffcut.partRect,
+            kerfStrips: extractTreeGeometry(ghostPlacement.tree, targetOffcut.region, problem.kerf, sheetId)
+              .kerfStrips,
+          }
         : null;
 
     const ghostInvGeom =
-      isGhostInvSheet && ghostInventoryTarget && ghostPlacement?.kind === 'existing-offcut' && activeGhostScenario
-        ? extractTreeGeometry(
-            ghostPlacement.tree,
-            { x: 0, y: 0, w: sheetW, h: sheetH },
-            problem.kerf,
-            ghostInventoryTarget.id,
-          )
+      isGhostInvSheet &&
+      ghostTarget?.kind === 'inventory' &&
+      ghostPlacement?.kind === 'existing-offcut' &&
+      activeGhostScenario
+        ? {
+            partRect: ghostTarget.localPartRect,
+            kerfStrips: extractTreeGeometry(
+              ghostPlacement.tree,
+              { x: 0, y: 0, w: sheetW, h: sheetH },
+              problem.kerf,
+              ghostTarget.item.id,
+            ).kerfStrips,
+          }
         : null;
 
     const ghostNewGeom =
@@ -322,7 +334,12 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
               const rw = o.rect.w * scale;
               const rh = o.rect.h * scale;
               const isHighlighted = highlightedOffcutId === o.id;
-              const isGhostTarget = targetOffcut?.id === o.id;
+              const isGhostTarget =
+                targetOffcut !== null &&
+                o.rect.x === targetOffcut.region.x &&
+                o.rect.y === targetOffcut.region.y &&
+                o.rect.w === targetOffcut.region.w &&
+                o.rect.h === targetOffcut.region.h;
               const dimsLabel = truncateLabel(`${o.rect.w}×${o.rect.h}`, rw, 6.0);
               const idLabel = truncateLabel(o.id, rw, 5.2);
 
@@ -503,8 +520,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
               ghostPlacement?.kind === 'existing-offcut' &&
               (() => {
                 const geom = ghostSubGeom ?? ghostInvGeom!;
-                const gp = geom.parts[0];
-                if (!gp) return null;
+                const gp = { rect: geom.partRect };
                 const rx = gp.rect.x * scale;
                 const ry = gp.rect.y * scale;
                 const rw = gp.rect.w * scale;
@@ -530,6 +546,9 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
                     onMouseLeave={() => onHoverElement(null)}
                   >
                     <rect
+                      data-ghost-sheet={sheetId}
+                      data-ghost-mm={`${gp.rect.x},${gp.rect.y},${gp.rect.w},${gp.rect.h}`}
+                      data-ghost-rotated={ghostPlacement.rotated ? 'true' : 'false'}
                       x={rx}
                       y={ry}
                       width={rw}

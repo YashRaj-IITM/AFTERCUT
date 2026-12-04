@@ -30,6 +30,11 @@ export interface OffcutRecord {
   id: string;
   width: number;
   height: number;
+  /** Provenance, set on offcuts produced by a plan. Absent on user-entered inventory. */
+  sheetId?: string;
+  /** Absolute position of the offcut on `sheetId`, mm. */
+  x?: number;
+  y?: number;
 }
 
 export interface CutProblem {
@@ -141,9 +146,22 @@ export interface FutureScenario {
   part: FuturePart;
 }
 
+/**
+ * Geometry shared by every feasible placement. All rectangles are absolute millimetres on `sheetId`
+ * (for new stock, on a fresh sheet with sheetId null and origin 0,0).
+ */
+export interface PlacementGeometry {
+  /** Source sheet of the offcut, or null for new stock / user inventory without provenance. */
+  sheetId: string | null;
+  /** The whole region (offcut or new sheet) that hosts the future part. */
+  region: Rect;
+  /** The future part as cut, absolute on the same sheet. */
+  partRect: Rect;
+}
+
 export type FuturePlacement =
-  | { kind: 'existing-offcut'; offcutId: string; rotated: boolean; tree: TreeNode; additionalCostMinor: 0 }
-  | { kind: 'new-stock'; rotated: boolean; tree: TreeNode; additionalCostMinor: number }
+  | ({ kind: 'existing-offcut'; offcutId: string; rotated: boolean; tree: TreeNode; additionalCostMinor: 0 } & PlacementGeometry)
+  | ({ kind: 'new-stock'; rotated: boolean; tree: TreeNode; additionalCostMinor: number } & PlacementGeometry)
   | { kind: 'infeasible' };
 
 export interface ScenarioOutcome {

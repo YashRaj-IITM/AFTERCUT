@@ -277,4 +277,4 @@ Thanks to the cutting-stock and decision-analysis research community, whose esta
 
 ## License
 
-_License pending. No license has been chosen yet. Until one is added, all rights are reserved by the authors._
+Released under the [MIT License](LICENSE).

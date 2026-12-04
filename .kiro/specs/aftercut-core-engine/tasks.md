@@ -34,6 +34,6 @@
 ## Deferred to later phases
 
 - [ ] Multi-order seeded simulation with matched random futures
-- [ ] Polished SVG interface with Ghost Orders overlay
-- [ ] LocalStorage persistence
+- [x] Polished SVG interface with Ghost Orders overlay (`src/ui/components/PlanCanvas.tsx`, `src/ui/ghostTarget.ts`; tested in `src/ui/ghostTarget.test.ts`, `src/ui/renderAudit.test.ts`)
+- [ ] LocalStorage persistence (implemented in `src/ui/storage.ts`; not yet covered by an automated test)
 - [ ] Multiple stock sizes

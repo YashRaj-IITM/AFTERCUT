@@ -183,6 +183,20 @@ describe('Audit C5: irreplaceable inventory is preserved; infeasibility is per c
   });
 });
 
+describe('Regression: property-test counterexample seed 1461109444 (P10 vs null regret)', () => {
+  it('0% infeasible scenario gives null regret for every candidate and does not break ranking', () => {
+    const problem: CutProblem = {
+      stock: { width: 30, height: 30, costMinor: 0 },
+      parts: [{ id: 'p0', width: 5, height: 5, quantity: 1, canRotate: false }],
+      kerf: 0,
+    };
+    const gen = generatePlans(problem, { beamWidth: 300 });
+    const r = rankCandidates(problem, gen.candidates, [{ id: 's', label: 's', probabilityBp: 0, part: { width: 31, height: 31, canRotate: true } }]);
+    if (!r.ok) throw new Error(JSON.stringify(r.issues));
+    for (const x of r.ranked) expect(x.regretByScenario['s']).toBeNull();
+  });
+});
+
 describe('Audit C6: zero-probability infeasible scenario has null regret', () => {
   it('regret is null, not 0', () => {
     const gen = generatePlans(fixtureBProblem);

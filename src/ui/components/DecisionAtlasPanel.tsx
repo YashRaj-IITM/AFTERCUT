@@ -85,7 +85,12 @@ export const DecisionAtlasPanel: React.FC<DecisionAtlasPanelProps> = ({ atlas, b
     const palette = ['#1E6B64', '#9A5B13', '#2F6F4E', '#43474F', '#B83227'];
 
     return (
-      <svg viewBox={`0 0 ${CHART_W} ${CHART_H}`} width="100%" height="auto" role="img" aria-label="Decision Atlas lower envelope">
+      <svg
+        viewBox={`0 0 ${CHART_W} ${CHART_H}`}
+        style={{ width: '100%', height: 'auto', display: 'block' }}
+        role="img"
+        aria-label="Decision Atlas lower envelope"
+      >
         {/* Optimal intervals band along top */}
         {a.intervals.map((iv, idx) => {
           const x1 = xOf(iv.from.t.value);
@@ -233,16 +238,36 @@ export const DecisionAtlasPanel: React.FC<DecisionAtlasPanelProps> = ({ atlas, b
             <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
               {boundary.nearest ? (
                 <div className="engine-status-box">
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span>
-                      <strong>{boundary.nearest.recommendedPlanId}</strong> ties{' '}
-                      <strong>{boundary.nearest.competitorPlanId}</strong>
-                    </span>
-                    <span className="badge badge-amber">
-                      Shift {(boundary.nearest.shiftBp.value / 100).toFixed(2)}% ({boundary.nearest.shiftBp.num}/
-                      {boundary.nearest.shiftBp.den} bp)
-                    </span>
-                  </div>
+                  {(() => {
+                    const recSet = new Set(boundary.recommendedPlanIds);
+                    const isEquivalenceTie =
+                      boundary.nearest.shiftBp.value === 0 && recSet.has(boundary.nearest.competitorPlanId);
+                    const nextNonTied = boundary.byCompetitor.find(
+                      (c) => !recSet.has(c.planId) && c.shiftBp !== null && c.shiftBp.value > 0,
+                    );
+                    return (
+                      <>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                          <span>
+                            <strong>{boundary.nearest.recommendedPlanId}</strong> ties{' '}
+                            <strong>{boundary.nearest.competitorPlanId}</strong>
+                            {isEquivalenceTie ? ' (equivalent candidate tie)' : ''}
+                          </span>
+                          <span className="badge badge-amber">
+                            {isEquivalenceTie
+                              ? 'Equivalent Tie (0 bp)'
+                              : `Shift ${(boundary.nearest.shiftBp.value / 100).toFixed(2)}% (${boundary.nearest.shiftBp.num}/${boundary.nearest.shiftBp.den} bp)`}
+                          </span>
+                        </div>
+                        {nextNonTied && nextNonTied.shiftBp && (
+                          <div className="mono" style={{ fontSize: 11, color: 'var(--teal)' }}>
+                            Nearest strategy shift: <strong>{nextNonTied.planId}</strong> ties after{' '}
+                            {(nextNonTied.shiftBp.value / 100).toFixed(2)}% probability shift
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
                   <div className="mono" style={{ fontSize: 11, color: 'var(--ink-secondary)' }}>
                     Moves:{' '}
                     {boundary.nearest.moves.length === 0
@@ -287,9 +312,15 @@ export const DecisionAtlasPanel: React.FC<DecisionAtlasPanelProps> = ({ atlas, b
                       <td className="align-left">{r.planId}</td>
                       <td>{formatCostMinor(r.bestCaseExpectedMinor)}</td>
                       <td style={{ fontWeight: 700 }}>{formatCostMinor(r.worstCaseExpectedMinor)}</td>
-                      <td className="align-left">
+                      <td
+                        className="align-left"
+                        style={{ whiteSpace: 'normal', maxWidth: 220, wordBreak: 'break-word', fontSize: 11 }}
+                        title={r.robustlyDominatedBy.join(', ')}
+                      >
                         {r.robustlyDominatedBy.length === 0 ? (
                           <span className="badge badge-success">Undominated</span>
+                        ) : r.robustlyDominatedBy.length > 3 ? (
+                          `${r.robustlyDominatedBy.slice(0, 3).join(', ')} +${r.robustlyDominatedBy.length - 3} more`
                         ) : (
                           r.robustlyDominatedBy.join(', ')
                         )}

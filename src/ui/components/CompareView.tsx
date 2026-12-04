@@ -8,7 +8,8 @@ import type {
 import { firstCutAxis } from '../../core';
 import { extractCutSequence } from '../cutSequence';
 import type { DecisionSuiteError, DecisionSuiteResult } from '../decisionBridge';
-import { formatArea, formatBpAsPercent, formatCostMinor, formatCostScaled } from '../presets';
+import { formatArea, formatCostMinor, formatCostScaled } from '../presets';
+import { computeStrategyFlipInfo } from '../strategySummary';
 import type { HoveredElement, PlanBundle } from '../types';
 import { CostCrossoverChart } from './CostCrossoverChart';
 import { PauseIcon, PlayIcon, ResetIcon, StepBackIcon, StepForwardIcon } from './Icons';
@@ -84,6 +85,10 @@ export const CompareView: React.FC<CompareViewProps> = ({
   );
 
   const decisionData = decisionSuiteResult && decisionSuiteResult.ok ? decisionSuiteResult.data : null;
+  const flipInfo = useMemo(
+    () => computeStrategyFlipInfo(decisionData, bundles),
+    [decisionData, bundles],
+  );
 
   // Shared 1:1 scale across Plan A and Plan B
   const { syncMaxWidth, syncMaxHeight } = useMemo(() => {
@@ -219,7 +224,7 @@ export const CompareView: React.FC<CompareViewProps> = ({
             </span>
           </div>
           <div className="metric-cell">
-            <span className="metric-k">Avg Downside (Regret)</span>
+            <span className="metric-k">Avg Regret</span>
             <span className={`metric-v ${r.expectedRegretScaled === 0 ? 'is-teal' : 'is-amber'}`}>
               {formatCostScaled(r.expectedRegretScaled)}
             </span>
@@ -302,6 +307,9 @@ export const CompareView: React.FC<CompareViewProps> = ({
           highlightedOffcutId={highlightedOffcutId}
           onHighlightOffcut={setHighlightedOffcutId}
           onHoverElement={onHover}
+          maxDrawWidth={280}
+          maxDrawHeight={235}
+          compactGhostNewSheet={true}
         />
 
         {/* Drafting Status Strip */}
@@ -605,15 +613,13 @@ export const CompareView: React.FC<CompareViewProps> = ({
               </div>
               <div className="plan-metrics-strip">
                 <div className="metric-cell">
-                  <span className="metric-k">Foresight Value (EVPI)</span>
+                  <span className="metric-k">Foresight (EVPI)</span>
                   <span className="metric-v is-amber">{formatCostScaled(decisionData.ledger.evpi.evpiScaled)}</span>
                 </div>
                 <div className="metric-cell">
-                  <span className="metric-k">Nearest Flip Shift</span>
-                  <span className="metric-v">
-                    {decisionData.boundary?.nearest
-                      ? `${(decisionData.boundary.nearest.shiftBp.value / 100).toFixed(1)}%`
-                      : 'None'}
+                  <span className="metric-k">Strategy Flip</span>
+                  <span className="metric-v" title={flipInfo.detailText}>
+                    {flipInfo.badgeText}
                   </span>
                 </div>
                 <div className="metric-cell">

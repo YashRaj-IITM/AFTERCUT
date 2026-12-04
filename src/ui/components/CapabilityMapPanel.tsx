@@ -7,6 +7,8 @@ interface CapabilityMapPanelProps {
   comparison: CapabilityComparison | null;
   singleCapability?: PlanCapability | null;
   scenarios: FutureScenario[];
+  canRotate?: boolean;
+  onToggleRotate?: () => void;
 }
 
 const CATEGORY_FILL: Record<CapabilityCategory, string> = {
@@ -27,6 +29,8 @@ export const CapabilityMapPanel: React.FC<CapabilityMapPanelProps> = ({
   comparison,
   singleCapability,
   scenarios,
+  canRotate = true,
+  onToggleRotate,
 }) => {
   const [hoveredCell, setHoveredCell] = useState<ComparisonCell | null>(null);
 
@@ -89,6 +93,16 @@ export const CapabilityMapPanel: React.FC<CapabilityMapPanelProps> = ({
             <span className="badge">
               Domain: {maxW}×{maxH} ({formatInt(totalLattice)})
             </span>
+            {onToggleRotate && (
+              <button
+                type="button"
+                className={`btn btn-sm ${canRotate ? 'btn-teal' : ''}`}
+                onClick={onToggleRotate}
+                aria-pressed={canRotate}
+              >
+                {canRotate ? '90° Allowed' : 'Grain Locked'}
+              </button>
+            )}
           </div>
         </div>
 

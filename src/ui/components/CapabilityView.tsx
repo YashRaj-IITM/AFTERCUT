@@ -177,25 +177,13 @@ export const CapabilityView: React.FC<CapabilityViewProps> = ({
           </div>
         </section>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {onToggleCapabilityRotate && (
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                className={`btn btn-sm ${capabilityCanRotate ? 'btn-teal' : ''}`}
-                onClick={onToggleCapabilityRotate}
-                aria-pressed={capabilityCanRotate}
-              >
-                Map Rotation: {capabilityCanRotate ? '90° Allowed' : 'Grain Locked'}
-              </button>
-            </div>
-          )}
-          <CapabilityMapPanel
-            comparison={capabilityComparison}
-            singleCapability={planACapability}
-            scenarios={scenarios}
-          />
-        </div>
+        <CapabilityMapPanel
+          comparison={capabilityComparison}
+          singleCapability={planACapability}
+          scenarios={scenarios}
+          canRotate={capabilityCanRotate}
+          onToggleRotate={onToggleCapabilityRotate}
+        />
       </div>
 
       {/* Offcut Inventory Thumbnails */}

@@ -2,6 +2,8 @@ import type { CutPlan, CutProblem, FutureScenario, PlacedOffcut, PlacedPart, Ran
 
 export type NavTab = 'compare' | 'capability' | 'decisions' | 'verify';
 
+export type UiMode = 'explore' | 'lab';
+
 export type PresetId = 'fixture-b' | 'fixture-a' | 'custom';
 
 export interface PresetDefinition {
@@ -16,6 +18,7 @@ export interface PresetDefinition {
 
 export interface PersistedLabState {
   version: 1;
+  uiMode: UiMode;
   presetId: PresetId;
   activeTab: NavTab;
   problem: CutProblem;

@@ -12,6 +12,7 @@ import * as decisionEngine from './decision';
 import { extractCutSequence } from './ui/cutSequence';
 import { CaliperMark, ResetIcon } from './ui/components/Icons';
 import { ProblemInspector } from './ui/components/ProblemInspector';
+import { ExploreView } from './ui/components/ExploreView';
 import { CompareView } from './ui/components/CompareView';
 import { CapabilityView } from './ui/components/CapabilityView';
 import { DecisionsView } from './ui/components/DecisionsView';
@@ -232,24 +233,24 @@ export function App() {
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
-      if (e.key === '1') setLab((s) => ({ ...s, activeTab: 'compare' }));
-      else if (e.key === '2') setLab((s) => ({ ...s, activeTab: 'capability' }));
-      else if (e.key === '3') setLab((s) => ({ ...s, activeTab: 'decisions' }));
-      else if (e.key === '4') setLab((s) => ({ ...s, activeTab: 'verify' }));
-      else if (e.key === ' ' && lab.activeTab === 'compare') {
+      if (e.key === '1') setLab((s) => ({ ...s, uiMode: 'lab', activeTab: 'compare' }));
+      else if (e.key === '2') setLab((s) => ({ ...s, uiMode: 'lab', activeTab: 'capability' }));
+      else if (e.key === '3') setLab((s) => ({ ...s, uiMode: 'lab', activeTab: 'decisions' }));
+      else if (e.key === '4') setLab((s) => ({ ...s, uiMode: 'lab', activeTab: 'verify' }));
+      else if (e.key === ' ' && (lab.uiMode === 'explore' || lab.activeTab === 'compare')) {
         e.preventDefault();
         handleTogglePlay();
-      } else if (e.key === 'ArrowLeft' && lab.activeTab === 'compare') {
+      } else if (e.key === 'ArrowLeft' && (lab.uiMode === 'explore' || lab.activeTab === 'compare')) {
         e.preventDefault();
         handleStepReplay(-1);
-      } else if (e.key === 'ArrowRight' && lab.activeTab === 'compare') {
+      } else if (e.key === 'ArrowRight' && (lab.uiMode === 'explore' || lab.activeTab === 'compare')) {
         e.preventDefault();
         handleStepReplay(1);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lab.activeTab, handleTogglePlay, handleStepReplay]);
+  }, [lab.uiMode, lab.activeTab, handleTogglePlay, handleStepReplay]);
 
   const applyPreset = (id: 'fixture-b' | 'fixture-a') => {
     const p = PRESETS[id];
@@ -334,7 +335,7 @@ export function App() {
   return (
     <div className="lab-shell">
       {/* Top Workstation Header */}
-      <header className="lab-header">
+      <header className={`lab-header ${lab.uiMode === 'lab' ? 'is-lab-mode' : ''}`}>
         <div className="lab-brand">
           <div className="lab-brand-mark">
             <CaliperMark />
@@ -347,24 +348,49 @@ export function App() {
           </div>
         </div>
 
-        <nav className="lab-nav" role="tablist" aria-label="Laboratory Views">
-          {TABS.map((t) => {
-            const active = lab.activeTab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className={`lab-nav-btn ${active ? 'is-active' : ''}`}
-                onClick={() => setLab((s) => ({ ...s, activeTab: t.id }))}
-              >
-                <span>{t.label}</span>
-                <span className="lab-nav-shortcut">{t.keyHint}</span>
-              </button>
-            );
-          })}
-        </nav>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div className="lab-nav" role="tablist" aria-label="Experience Mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={lab.uiMode === 'explore'}
+              className={`lab-nav-btn ${lab.uiMode === 'explore' ? 'is-active' : ''}`}
+              onClick={() => setLab((s) => ({ ...s, uiMode: 'explore' }))}
+            >
+              Explore
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={lab.uiMode === 'lab'}
+              className={`lab-nav-btn ${lab.uiMode === 'lab' ? 'is-active' : ''}`}
+              onClick={() => setLab((s) => ({ ...s, uiMode: 'lab' }))}
+            >
+              Engineering Lab
+            </button>
+          </div>
+
+          {lab.uiMode === 'lab' && (
+            <nav className="lab-nav" role="tablist" aria-label="Laboratory Views">
+              {TABS.map((t) => {
+                const active = lab.activeTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={`lab-nav-btn ${active ? 'is-active' : ''}`}
+                    onClick={() => setLab((s) => ({ ...s, activeTab: t.id }))}
+                  >
+                    <span>{t.label}</span>
+                    <span className="lab-nav-shortcut">{t.keyHint}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          )}
+        </div>
 
         <div className="lab-header-actions">
           <div className="preset-select-wrap">
@@ -396,22 +422,48 @@ export function App() {
         </div>
       </header>
 
-      {/* Main Body */}
-      <div className={`lab-body ${railCollapsed ? 'rail-collapsed' : ''}`}>
-        <ProblemInspector
-          problem={lab.problem}
-          collapsed={railCollapsed}
-          onToggleCollapse={() => setRailCollapsed((c) => !c)}
-          onChangeProblem={handleChangeProblem}
-          problemIssues={problemIssues}
-          generation={generation}
-          engineStatus={engine.status}
-          engineProgress={engine.progress}
-          engineError={engine.error}
-          resultIsStale={resultIsStale}
-        />
+      {/* Main Body: Presentation-First Explore Mode vs Full Engineering Lab */}
+      {lab.uiMode === 'explore' ? (
+        <main>
+          <ExploreView
+            problem={resultProblem}
+            scenarios={lab.scenarios}
+            ranking={ranking}
+            bundles={bundles}
+            planA={planA}
+            planB={planB}
+            decisionSuiteResult={decisionSuiteResult}
+            activeGhostScenarioId={lab.activeGhostScenarioId}
+            replayStep={replayStep}
+            maxReplaySteps={maxReplaySteps}
+            isPlaying={isPlaying}
+            onSelectGhostScenario={(id) => setLab((s) => ({ ...s, activeGhostScenarioId: id }))}
+            onChangeScenarios={handleChangeScenarios}
+            onTogglePlay={handleTogglePlay}
+            onStepReplay={handleStepReplay}
+            onResetReplay={() => {
+              setIsPlaying(false);
+              setReplayStep(null);
+            }}
+            onOpenEngineeringLab={() => setLab((s) => ({ ...s, uiMode: 'lab', activeTab: 'compare' }))}
+          />
+        </main>
+      ) : (
+        <div className={`lab-body ${railCollapsed ? 'rail-collapsed' : ''}`}>
+          <ProblemInspector
+            problem={lab.problem}
+            collapsed={railCollapsed}
+            onToggleCollapse={() => setRailCollapsed((c) => !c)}
+            onChangeProblem={handleChangeProblem}
+            problemIssues={problemIssues}
+            generation={generation}
+            engineStatus={engine.status}
+            engineProgress={engine.progress}
+            engineError={engine.error}
+            resultIsStale={resultIsStale}
+          />
 
-        <main className="workspace-main">
+          <main className="workspace-main">
           {lab.activeTab === 'compare' && (
             <CompareView
               problem={resultProblem}
@@ -492,11 +544,12 @@ export function App() {
             />
           )}
 
-          {lab.activeTab === 'verify' && (
-            <VerifyView problem={resultProblem} bundles={bundles} planA={planA} planB={planB} />
-          )}
-        </main>
-      </div>
+            {lab.activeTab === 'verify' && (
+              <VerifyView problem={resultProblem} bundles={bundles} planA={planA} planB={planB} />
+            )}
+          </main>
+        </div>
+      )}
     </div>
   );
 }

@@ -29,14 +29,17 @@ interface PlanCanvasProps {
   highlightedOffcutId: string | null;
   onHighlightOffcut: (offcutId: string | null) => void;
   onHoverElement: (el: HoveredElement | null) => void;
+  maxDrawWidth?: number;
+  maxDrawHeight?: number;
+  compactGhostNewSheet?: boolean;
 }
 
 const MARGIN_LEFT = 34;
 const MARGIN_TOP = 18;
 const MARGIN_RIGHT = 12;
 const MARGIN_BOTTOM = 10;
-const DRAW_MAX_W = 215;
-const DRAW_MAX_H = 205;
+const DEFAULT_DRAW_MAX_W = 340;
+const DEFAULT_DRAW_MAX_H = 275;
 
 function pickTickStep(maxMm: number): number {
   if (maxMm <= 400) return 100;
@@ -69,12 +72,15 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
   highlightedOffcutId,
   onHighlightOffcut,
   onHoverElement,
+  maxDrawWidth = DEFAULT_DRAW_MAX_W,
+  maxDrawHeight = DEFAULT_DRAW_MAX_H,
+  compactGhostNewSheet = true,
 }) => {
   const scale = useMemo(() => {
     const safeW = Math.max(1, syncMaxWidth);
     const safeH = Math.max(1, syncMaxHeight);
-    return Math.min(DRAW_MAX_W / safeW, DRAW_MAX_H / safeH);
-  }, [syncMaxWidth, syncMaxHeight]);
+    return Math.min(maxDrawWidth / safeW, maxDrawHeight / safeH);
+  }, [syncMaxWidth, syncMaxHeight, maxDrawWidth, maxDrawHeight]);
 
   const rotationLookup = useMemo(() => {
     const map = new Map<string, boolean>();
@@ -340,8 +346,12 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
                 o.rect.y === targetOffcut.region.y &&
                 o.rect.w === targetOffcut.region.w &&
                 o.rect.h === targetOffcut.region.h;
-              const dimsLabel = truncateLabel(`${o.rect.w}×${o.rect.h}`, rw, 6.0);
-              const idLabel = truncateLabel(o.id, rw, 5.2);
+              const dimsFontSize = rw < 62 ? 8.2 : 10;
+              const dimsCharPx = rw < 62 ? 4.4 : 6.0;
+              const dimsLabel = truncateLabel(`${o.rect.w}×${o.rect.h}`, rw, dimsCharPx);
+              const shortOffcutId = o.id.includes('/') ? o.id.split('/').pop() ?? o.id : o.id;
+              const displayId = rw >= 76 ? o.id : shortOffcutId;
+              const idLabel = truncateLabel(displayId, rw, 5.0);
 
               return (
                 <g
@@ -392,7 +402,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
                           y={ry + rh / 2 - 3}
                           textAnchor="middle"
                           fill={showGhostFailureOnOffcuts ? '#8F2B22' : '#43474F'}
-                          fontSize="10"
+                          fontSize={dimsFontSize}
                           fontFamily="var(--font-mono)"
                           fontWeight="600"
                         >
@@ -729,7 +739,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
       {sheetSlices.map((slice) => {
         const captionLeft =
           slice.layout.source.kind === 'new-stock'
-            ? `SHEET ${slice.layout.sheetId.toUpperCase()} · NEW STOCK`
+            ? `${slice.layout.sheetId.toUpperCase()} · NEW STOCK`
             : `INVENTORY ${slice.layout.source.offcutId.toUpperCase()}`;
         const captionRight = `${slice.layout.width}×${slice.layout.height} mm`;
 
@@ -777,19 +787,103 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
       {/* If Ghost Order requires buying a new stock sheet */}
       {activeGhostScenario &&
         ghostPlacement?.kind === 'new-stock' &&
-        renderSheetSvg(
-          'ghost-new-stock',
-          problem.stock.width,
-          problem.stock.height,
-          `GHOST CONSEQUENCE: +1 NEW SHEET`,
-          `${problem.stock.width}×${problem.stock.height} mm · +${formatCostMinor(problem.stock.costMinor)}`,
-          [],
-          [],
-          [],
-          [],
-          null,
-          'ghost-new',
-        )}
+        (compactGhostNewSheet ? (
+          (() => {
+            const geom = extractTreeGeometry(
+              ghostPlacement.tree,
+              { x: 0, y: 0, w: problem.stock.width, h: problem.stock.height },
+              problem.kerf,
+              'ghost-new',
+            );
+            const gp = geom.parts[0];
+            const miniScale = Math.min(48 / Math.max(1, problem.stock.width), 48 / Math.max(1, problem.stock.height));
+            const mw = Math.round(problem.stock.width * miniScale);
+            const mh = Math.round(problem.stock.height * miniScale);
+            return (
+              <div className="ghost-new-compact-strip" aria-label="Additional sheet required for Ghost Order">
+                <svg
+                  width={mw + 4}
+                  height={mh + 4}
+                  viewBox={`0 0 ${mw + 4} ${mh + 4}`}
+                  role="img"
+                  aria-label={`Additional new stock sheet (${problem.stock.width} by ${problem.stock.height} mm)`}
+                  style={{ flexShrink: 0 }}
+                >
+                  <g transform="translate(2, 2)">
+                    <rect
+                      x={0}
+                      y={0}
+                      width={mw}
+                      height={mh}
+                      fill="#FAF5F4"
+                      stroke="#B83227"
+                      strokeWidth="1.3"
+                      strokeDasharray="4 2"
+                    />
+                    {geom.offcuts.map((o) => (
+                      <rect
+                        key={o.id}
+                        x={o.rect.x * miniScale}
+                        y={o.rect.y * miniScale}
+                        width={o.rect.w * miniScale}
+                        height={o.rect.h * miniScale}
+                        fill="#FFFFFF"
+                        stroke="#D4A6A1"
+                        strokeWidth="0.8"
+                      />
+                    ))}
+                    {gp && (
+                      <rect
+                        x={gp.rect.x * miniScale}
+                        y={gp.rect.y * miniScale}
+                        width={gp.rect.w * miniScale}
+                        height={gp.rect.h * miniScale}
+                        fill="#B83227"
+                        fillOpacity="0.18"
+                        stroke="#B83227"
+                        strokeWidth="1.2"
+                      />
+                    )}
+                    {geom.kerfStrips.map((k, idx) => (
+                      <rect
+                        key={idx}
+                        x={k.rect.x * miniScale}
+                        y={k.rect.y * miniScale}
+                        width={Math.max(1, k.rect.w * miniScale)}
+                        height={Math.max(1, k.rect.h * miniScale)}
+                        fill="#B83227"
+                      />
+                    ))}
+                  </g>
+                </svg>
+                <div className="ghost-new-compact-text">
+                  <div className="ghost-new-compact-title">
+                    NEW SHEET: {activeGhostScenario.id} · +{formatCostMinor(problem.stock.costMinor)} additional purchase
+                  </div>
+                  <div className="ghost-new-compact-sub">
+                    Existing offcuts cannot fit {activeGhostScenario.part.width}×{activeGhostScenario.part.height} mm —
+                    requires cutting a fresh {problem.stock.width}×{problem.stock.height} mm sheet
+                    {gp ? ` (${gp.rect.w}×${gp.rect.h}${ghostPlacement.rotated ? ' ↻' : ''})` : ''}.
+                  </div>
+                </div>
+              </div>
+            );
+          })()
+        ) : (
+          renderSheetSvg(
+            'ghost-new-stock',
+            problem.stock.width,
+            problem.stock.height,
+            `GHOST CONSEQUENCE: +1 NEW SHEET`,
+            `${problem.stock.width}×${problem.stock.height} mm · +${formatCostMinor(problem.stock.costMinor)}`,
+            [],
+            [],
+            [],
+            [],
+            null,
+            'ghost-new',
+          )
+        ))}
     </div>
   );
 };

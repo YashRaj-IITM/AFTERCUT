@@ -1,15 +1,17 @@
 import { PRESET_FIXTURE_B, cloneProblem, cloneScenarios } from './presets';
-import type { NavTab, PersistedLabState, PresetId } from './types';
+import type { NavTab, PersistedLabState, PresetId, UiMode } from './types';
 
 const STORAGE_KEY = 'aftercut.lab.v1';
 
 const VALID_TABS: ReadonlySet<NavTab> = new Set(['compare', 'capability', 'decisions', 'verify']);
+const VALID_MODES: ReadonlySet<UiMode> = new Set(['explore', 'lab']);
 const VALID_PRESETS: ReadonlySet<PresetId> = new Set(['fixture-b', 'fixture-a', 'custom']);
 const VALID_SPEEDS: ReadonlySet<number> = new Set([0.5, 1, 2]);
 
 export function defaultLabState(): PersistedLabState {
   return {
     version: 1,
+    uiMode: 'explore',
     presetId: 'fixture-b',
     activeTab: 'compare',
     problem: cloneProblem(PRESET_FIXTURE_B.problem),
@@ -31,6 +33,7 @@ export function loadLabState(): PersistedLabState {
     if (!parsed || parsed.version !== 1 || !parsed.problem || !Array.isArray(parsed.scenarios)) {
       return defaultLabState();
     }
+    const uiMode: UiMode = parsed.uiMode && VALID_MODES.has(parsed.uiMode) ? parsed.uiMode : 'explore';
     const presetId: PresetId = parsed.presetId && VALID_PRESETS.has(parsed.presetId) ? parsed.presetId : 'custom';
     const activeTab: NavTab = parsed.activeTab && VALID_TABS.has(parsed.activeTab) ? parsed.activeTab : 'compare';
     const replaySpeed: 0.5 | 1 | 2 =
@@ -38,6 +41,7 @@ export function loadLabState(): PersistedLabState {
 
     return {
       version: 1,
+      uiMode,
       presetId,
       activeTab,
       problem: cloneProblem(parsed.problem),

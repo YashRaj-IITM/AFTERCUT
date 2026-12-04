@@ -53,16 +53,16 @@ function buildFixtureBundles(preset: typeof PRESET_FIXTURE_B) {
 }
 
 describe('SSR & SVG Geometry Audit across all views', () => {
-  it('renders App root with Fixture B default, no NaN/undefined, and verified SVG layouts', () => {
+  it('renders App root in Explore presentation mode by default with verified SVG layouts and no NaN/undefined', () => {
     const html = renderToStaticMarkup(React.createElement(App));
     expect(html).toContain('AFTERCUT');
-    expect(html).toContain('Compare');
-    expect(html).toContain('Capability');
-    expect(html).toContain('Decisions');
-    expect(html).toContain('Verify');
+    expect(html).toContain('Same order. Different future.');
+    expect(html).toContain('Explore');
+    expect(html).toContain('Engineering Lab');
     expect(html).toContain('598×598');
     expect(html).toContain('1,250');
     expect(html).toContain('1,750');
+    expect(html).toContain('28.6% lower expected cost');
     expect(html).toContain('GHOST: X');
     expect(html).toContain('NEW SHEET: X');
     expect(html).not.toContain('NaN');

@@ -141,7 +141,12 @@ export const CostCrossoverChart: React.FC<CostCrossoverChartProps> = ({
       </div>
 
       <div style={{ padding: '10px 12px' }}>
-        <svg viewBox={`0 0 ${CHART_W} ${CHART_H}`} width="100%" height="auto" role="img" aria-label="Expected cost sensitivity across scenario probabilities">
+        <svg
+          viewBox={`0 0 ${CHART_W} ${CHART_H}`}
+          style={{ width: '100%', height: 'auto', display: 'block' }}
+          role="img"
+          aria-label="Expected cost sensitivity across scenario probabilities"
+        >
           {/* Grid & Y ticks */}
           {yTicks.map((val) => {
             const cy = yOf(val);

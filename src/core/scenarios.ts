@@ -1,4 +1,5 @@
 import { BP_SCALE } from './geometry';
+import { MAX_DIMENSION_MM } from './limits';
 import { findFuturePlacement, remainingOffcuts } from './inventory';
 import type {
   CandidateEvaluation,
@@ -31,8 +32,11 @@ export function validateScenarios(scenarios: FutureScenario[]): VerificationIssu
       });
     } else sum += s.probabilityBp;
     const p = s.part;
-    if (!p || !Number.isInteger(p.width) || !Number.isInteger(p.height) || p.width < 1 || p.height < 1) {
-      issues.push({ code: 'SCENARIO_PART', message: `Scenario "${s.id}" part dimensions must be positive integers mm.`, path });
+    const okDim = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= MAX_DIMENSION_MM;
+    if (!p || !okDim(p.width) || !okDim(p.height)) {
+      issues.push({ code: 'SCENARIO_PART', message: `Scenario "${s.id}" part dimensions must be integers mm in [1, ${MAX_DIMENSION_MM}].`, path });
+    } else if (typeof p.canRotate !== 'boolean') {
+      issues.push({ code: 'SCENARIO_PART', message: `Scenario "${s.id}" part canRotate must be boolean.`, path });
     }
   });
   if (sum > BP_SCALE) {
@@ -80,6 +84,12 @@ export function evaluateCandidate(
   }
   scaled += (BP_SCALE - massBp) * todayCostMinor;
 
+  if (!Number.isSafeInteger(scaled)) {
+    return {
+      ok: false,
+      issues: [{ code: 'UNSAFE_INTEGER', message: `Expected cost ${scaled} (scaled by ${BP_SCALE}) exceeds the safe integer range; reduce costs or sheet counts.` }],
+    };
+  }
   const positiveInfeasible = outcomes.some((o) => o.additionalCostMinor === null && o.probabilityBp > 0);
   return {
     ok: true,

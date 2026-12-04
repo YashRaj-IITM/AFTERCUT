@@ -46,6 +46,15 @@ For each remaining offcut (smallest area first, id as tie-break), try each permi
 Expected cost in minor units is `expectedScaled / 10000`.
 Regret for candidate c in scenario s is `total_c(s) - min_c' total_c'(s)`.
 
+## Phase 2A changes
+
+- `limits.ts`: bounds that keep scaled arithmetic in the safe-integer range.
+- Generator: cached per-layout keys, free leaves collected once per state, child cap per level, optional time budget, progress callback, `status` and `limitHit`, irreplaceable-inventory branch.
+- `remainingOffcuts(problem, verified, namespace)` issues unique ids and keeps provenance. `FuturePlacement` carries `sheetId`, `region` and `partRect` in absolute mm.
+- Ranking excludes infeasible candidates one by one (`excluded[]`) and breaks ties on maximum regret.
+- `pipeline.ts` (`runEngine`) is the stable frontend contract: `{ generation, ranking, verification }`, plain data only. `worker/` wraps it for the browser: `runEngineInWorker(request, onProgress)` returns `{ promise, cancel }`.
+- Not done (deferred): matching-based multi-part allocation, shape-diversity refinement, empty purchased sheet warning.
+
 ## Correctness properties
 
 Property-based tests (fast-check) validate these. Each maps to requirements.

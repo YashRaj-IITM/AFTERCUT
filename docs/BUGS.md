@@ -12,3 +12,7 @@ None in Phase 1. All property tests and the exhaustive-reference comparison pass
 ## Deliberate mutation (not a discovered bug)
 
 To check test sensitivity, the second-region size in `guillotine.ts` was temporarily changed to ignore kerf. The suite failed as intended. The change was reverted.
+
+## Phase 2A: property-test finding (stale property, not an engine defect)
+
+Repeated runs found a rare failure of property P10 (about 1 in 13 runs). Counterexample, seed 1461109444: stock 30×30 (cost 0), one 5×5 part, kerf 0, scenario 31×31 at 0% probability. Phase 2A made regret `null` for infeasible scenarios (audit LOW-2), but P10 still demanded a zero-regret candidate for every scenario. The property was corrected to allow `null`, and the counterexample is kept as a fixed regression test in `audit.test.ts`.

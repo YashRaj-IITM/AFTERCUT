@@ -88,7 +88,7 @@ export function layoutGeometryKey(n: GNode): string {
   const parts: string[] = [];
   const free: string[] = [];
   const visit = (m: GNode): void => {
-    if (m.t === 'part') parts.push(`P${m.partId}@${m.rect.x},${m.rect.y},${m.rect.w},${m.rect.h}`);
+    if (m.t === 'part') parts.push(`P${JSON.stringify(m.partId)}@${m.rect.x},${m.rect.y},${m.rect.w},${m.rect.h}`);
     else if (m.t === 'free') free.push(`O@${m.rect.x},${m.rect.y},${m.rect.w},${m.rect.h}`);
     else {
       visit(m.first);
@@ -99,4 +99,11 @@ export function layoutGeometryKey(n: GNode): string {
   parts.sort();
   free.sort();
   return `${parts.join(';')}|${free.join(';')}`;
+}
+
+/** First part rectangle in a generator tree (relative to the tree's root origin). */
+export function findPartRect(n: GNode): Rect | null {
+  if (n.t === 'part') return n.rect;
+  if (n.t === 'cut') return findPartRect(n.first) ?? findPartRect(n.second);
+  return null;
 }

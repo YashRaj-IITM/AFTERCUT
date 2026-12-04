@@ -438,8 +438,10 @@ describe('17-18. Candidate-relative regret and deterministic ties', () => {
         const r = rankCandidates(problem, gen.candidates, sc);
         if (!r.ok) return; // infeasible scenario handled separately
         for (const id of Object.keys(r.ranked[0]!.regretByScenario)) {
-          expect(r.ranked.every((x) => x.regretByScenario[id]! >= 0)).toBe(true);
-          expect(r.ranked.some((x) => x.regretByScenario[id] === 0)).toBe(true);
+          const vals = r.ranked.map((x) => x.regretByScenario[id]).filter((v): v is number => v !== null && v !== undefined);
+          expect(vals.every((v) => v >= 0)).toBe(true);
+          // null regret means the scenario is infeasible for the candidate; otherwise some candidate has zero regret
+          if (vals.length > 0) expect(vals.some((v) => v === 0)).toBe(true);
         }
         for (let i = 1; i < r.ranked.length; i++) expect(r.ranked[i]!.expectedCostScaled).toBeGreaterThanOrEqual(r.ranked[i - 1]!.expectedCostScaled);
       }),

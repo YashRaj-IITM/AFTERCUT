@@ -16,9 +16,13 @@ import type {
   VerificationIssue,
   VerificationResult,
 } from './types';
+import { MAX_COST_MINOR, MAX_DIMENSION_MM, MAX_QUANTITY } from './limits';
+
+const SHEET_ID_PATTERN = /^[A-Za-z0-9_.-]+$/;
 
 const isInt = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n);
 const isPos = (n: unknown): n is number => isInt(n) && n >= 1;
+const isDim = (n: unknown): n is number => isInt(n) && n >= 1 && n <= MAX_DIMENSION_MM;
 const isNonNeg = (n: unknown): n is number => isInt(n) && n >= 0;
 
 export function validateProblem(problem: CutProblem): VerificationIssue[] {
@@ -31,11 +35,11 @@ export function validateProblem(problem: CutProblem): VerificationIssue[] {
   const { stock, parts, kerf, inventory } = problem;
   if (!stock) add('STOCK_MISSING', 'Stock sheet is missing.', 'stock');
   else {
-    if (!isPos(stock.width)) add('STOCK_WIDTH', `Stock width must be a positive integer mm, got ${String(stock.width)}.`, 'stock.width');
-    if (!isPos(stock.height)) add('STOCK_HEIGHT', `Stock height must be a positive integer mm, got ${String(stock.height)}.`, 'stock.height');
-    if (!isNonNeg(stock.costMinor)) add('STOCK_COST', `Stock cost must be a non-negative integer in minor units, got ${String(stock.costMinor)}.`, 'stock.costMinor');
+    if (!isDim(stock.width)) add('STOCK_WIDTH', `Stock width must be an integer mm in [1, ${MAX_DIMENSION_MM}], got ${String(stock.width)}.`, 'stock.width');
+    if (!isDim(stock.height)) add('STOCK_HEIGHT', `Stock height must be an integer mm in [1, ${MAX_DIMENSION_MM}], got ${String(stock.height)}.`, 'stock.height');
+    if (!isNonNeg(stock.costMinor) || stock.costMinor > MAX_COST_MINOR) add('STOCK_COST', `Stock cost must be a integer in minor units in [0, ${MAX_COST_MINOR}], got ${String(stock.costMinor)}.`, 'stock.costMinor');
   }
-  if (!isNonNeg(kerf)) add('KERF', `Kerf must be a non-negative integer mm, got ${String(kerf)}.`, 'kerf');
+  if (!isNonNeg(kerf) || kerf > MAX_DIMENSION_MM) add('KERF', `Kerf must be an integer mm in [0, ${MAX_DIMENSION_MM}], got ${String(kerf)}.`, 'kerf');
 
   if (!Array.isArray(parts)) add('PARTS_MISSING', 'Parts must be an array.', 'parts');
   else {
@@ -46,9 +50,9 @@ export function validateProblem(problem: CutProblem): VerificationIssue[] {
       else if (seen.has(p.id)) add('PART_ID_DUPLICATE', `Duplicate part id "${p.id}".`, `${path}.id`);
       else seen.add(p.id);
       if (!p) return;
-      if (!isPos(p.width)) add('PART_WIDTH', `Part "${p.id}" width must be a positive integer mm, got ${String(p.width)}.`, `${path}.width`);
-      if (!isPos(p.height)) add('PART_HEIGHT', `Part "${p.id}" height must be a positive integer mm, got ${String(p.height)}.`, `${path}.height`);
-      if (!isPos(p.quantity)) add('PART_QUANTITY', `Part "${p.id}" quantity must be a positive integer, got ${String(p.quantity)}.`, `${path}.quantity`);
+      if (!isDim(p.width)) add('PART_WIDTH', `Part "${p.id}" width must be an integer mm in [1, ${MAX_DIMENSION_MM}], got ${String(p.width)}.`, `${path}.width`);
+      if (!isDim(p.height)) add('PART_HEIGHT', `Part "${p.id}" height must be an integer mm in [1, ${MAX_DIMENSION_MM}], got ${String(p.height)}.`, `${path}.height`);
+      if (!isPos(p.quantity) || p.quantity > MAX_QUANTITY) add('PART_QUANTITY', `Part "${p.id}" quantity must be an integer in [1, ${MAX_QUANTITY}], got ${String(p.quantity)}.`, `${path}.quantity`);
       if (typeof p.canRotate !== 'boolean') add('PART_ROTATE', `Part "${p.id}" canRotate must be boolean.`, `${path}.canRotate`);
     });
   }
@@ -63,7 +67,7 @@ export function validateProblem(problem: CutProblem): VerificationIssue[] {
         else if (seen.has(o.id)) add('OFFCUT_ID_DUPLICATE', `Duplicate offcut id "${o.id}".`, `${path}.id`);
         else seen.add(o.id);
         if (!o) return;
-        if (!isPos(o.width) || !isPos(o.height)) add('OFFCUT_DIMENSIONS', `Offcut "${o.id}" dimensions must be positive integers.`, path);
+        if (!isDim(o.width) || !isDim(o.height)) add('OFFCUT_DIMENSIONS', `Offcut "${o.id}" dimensions must be integers mm in [1, ${MAX_DIMENSION_MM}].`, path);
       });
     }
   }
@@ -115,6 +119,10 @@ export function verifyPlan(problem: CutProblem, plan: CutPlan): VerificationResu
     }
     if (sheetIds.has(layout.sheetId)) {
       issues.push({ code: 'SHEET_ID_DUPLICATE', message: `Duplicate sheetId "${layout.sheetId}".`, path: lp });
+      return;
+    }
+    if (!SHEET_ID_PATTERN.test(layout.sheetId)) {
+      issues.push({ code: 'SHEET_ID', message: `Sheet id "${layout.sheetId}" may only contain letters, digits, "_", "." and "-".`, path: lp });
       return;
     }
     sheetIds.add(layout.sheetId);

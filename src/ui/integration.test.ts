@@ -19,6 +19,7 @@ import { DecisionsView } from './components/DecisionsView';
 import { ProblemInspector } from './components/ProblemInspector';
 import { commitPlanToInventory } from './inventoryCommit';
 import { PRESET_FIXTURE_A, PRESET_FIXTURE_B } from './presets';
+import { defaultLabState, resetLabToPreset } from './storage';
 import type { PlanBundle } from './types';
 import { createEngineController, type EngineState } from './useEngine';
 
@@ -378,5 +379,76 @@ describe('Demo presets: money units, probabilities, Ghost Orders, reversal, EVPI
     const c = cmp.value.counts;
     expect(c['a-only'] + c['b-only'] + c.shared + c.unavailable).toBe(cmp.value.domain.maxWidth * cmp.value.domain.maxHeight);
     expect(c['a-only']).toBeGreaterThan(0);
+  });
+});
+
+describe('Reset and preset transitions preserve mode and committed physical inventory', () => {
+  it('restores modified stock, scenarios, probabilities, and plan selections while keeping uiMode and activeTab', () => {
+    const base = defaultLabState();
+    const modified = {
+      ...base,
+      uiMode: 'lab' as const,
+      activeTab: 'decisions' as const,
+      presetId: 'custom' as const,
+      basePresetId: 'fixture-a' as const,
+      problem: {
+        stock: { width: 2440, height: 1220, costMinor: 5000 },
+        parts: [{ id: 'custom-part', width: 500, height: 300, quantity: 3, canRotate: false }],
+        kerf: 5,
+        inventory: [{ id: 'draft-uncommitted', width: 400, height: 400 }],
+      },
+      scenarios: [{ id: 'Z', label: 'Z', probabilityBp: 1000, part: { width: 200, height: 200, canRotate: true } }],
+      selectedPlanAId: 'plan-3',
+      selectedPlanBId: 'plan-7',
+      committedPlanKey: null,
+    };
+
+    const restored = resetLabToPreset(modified, 'fixture-a');
+    expect(restored.uiMode).toBe('lab');
+    expect(restored.activeTab).toBe('decisions');
+    expect(restored.presetId).toBe('fixture-a');
+    expect(restored.problem.stock).toEqual(PRESET_FIXTURE_A.problem.stock);
+    expect(restored.problem.kerf).toBe(PRESET_FIXTURE_A.problem.kerf);
+    expect(restored.problem.parts).toEqual(PRESET_FIXTURE_A.problem.parts);
+    expect(restored.problem.inventory).toEqual([]);
+    expect(restored.scenarios).toEqual(PRESET_FIXTURE_A.scenarios);
+    expect(restored.selectedPlanAId).toBeNull();
+    expect(restored.selectedPlanBId).toBeNull();
+  });
+
+  it('does not silently wipe or corrupt committed physical inventory on Reset or preset switch', () => {
+    const base = defaultLabState();
+    const gen = generatePlans(PRESET_FIXTURE_B.problem);
+    const commitRes = commitPlanToInventory(
+      PRESET_FIXTURE_B.problem,
+      gen.candidates[0]!.plan,
+      gen.candidates[0]!.key,
+      null,
+    );
+    if (!commitRes.ok) throw new Error('commit failed');
+
+    const withCommitted = {
+      ...base,
+      uiMode: 'lab' as const,
+      activeTab: 'compare' as const,
+      presetId: 'custom' as const,
+      basePresetId: 'fixture-b' as const,
+      committedPlanKey: commitRes.committedPlanKey,
+      problem: {
+        ...PRESET_FIXTURE_B.problem,
+        stock: { width: 1500, height: 1500, costMinor: 2500 },
+        inventory: commitRes.inventory,
+      },
+    };
+
+    const afterReset = resetLabToPreset(withCommitted, 'fixture-b');
+    expect(afterReset.problem.stock).toEqual(PRESET_FIXTURE_B.problem.stock);
+    expect(afterReset.committedPlanKey).toBe(commitRes.committedPlanKey);
+    expect(afterReset.problem.inventory).toEqual(commitRes.inventory);
+
+    const afterPresetSwitch = resetLabToPreset(afterReset, 'fixture-a');
+    expect(afterPresetSwitch.problem.stock).toEqual(PRESET_FIXTURE_A.problem.stock);
+    expect(afterPresetSwitch.committedPlanKey).toBe(commitRes.committedPlanKey);
+    expect(afterPresetSwitch.problem.inventory).toEqual(commitRes.inventory);
   });
 });

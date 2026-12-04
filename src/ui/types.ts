@@ -20,6 +20,8 @@ export interface PersistedLabState {
   version: 1;
   uiMode: UiMode;
   presetId: PresetId;
+  /** Last explicitly chosen built-in preset, used by Reset when currently in custom edits. */
+  basePresetId?: Exclude<PresetId, 'custom'>;
   activeTab: NavTab;
   problem: CutProblem;
   scenarios: FutureScenario[];

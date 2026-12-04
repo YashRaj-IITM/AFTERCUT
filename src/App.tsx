@@ -20,8 +20,8 @@ import { VerifyView } from './ui/components/VerifyView';
 import { evaluateDecisionSuite } from './ui/decisionBridge';
 import { commitPlanToInventory } from './ui/inventoryCommit';
 import { useEngine } from './ui/useEngine';
-import { PRESETS, cloneProblem, cloneScenarios } from './ui/presets';
-import { defaultLabState, loadLabState, saveLabState } from './ui/storage';
+import { PRESETS } from './ui/presets';
+import { defaultLabState, loadLabState, resetLabToPreset, saveLabState } from './ui/storage';
 import type { NavTab, PersistedLabState, PlanBundle, PresetId } from './ui/types';
 
 const TABS: Array<{ id: NavTab; label: string; keyHint: string }> = [
@@ -53,6 +53,14 @@ export function App() {
   const [capabilityCanRotate, setCapabilityCanRotate] = useState(true);
   const [robustBoxMarginBp, setRobustBoxMarginBp] = useState(1500);
   const [cvarAlphaBp, setCvarAlphaBp] = useState(9000);
+  const [resetAck, setResetAck] = useState<'idle' | 'restored' | 'preserved-stock'>('idle');
+
+  // Auto-clear Reset acknowledgment badge after 1.5s
+  useEffect(() => {
+    if (resetAck === 'idle') return;
+    const t = window.setTimeout(() => setResetAck('idle'), 1500);
+    return () => window.clearTimeout(t);
+  }, [resetAck]);
 
   // Persist lab state to localStorage
   useEffect(() => {
@@ -253,29 +261,27 @@ export function App() {
   }, [lab.uiMode, lab.activeTab, handleTogglePlay, handleStepReplay]);
 
   const applyPreset = (id: 'fixture-b' | 'fixture-a') => {
-    const p = PRESETS[id];
     setIsPlaying(false);
     setReplayStep(null);
-    setLab((s) => ({
-      ...s,
-      presetId: id,
-      problem: cloneProblem(p.problem),
-      scenarios: cloneScenarios(p.scenarios),
-      selectedPlanAId: null,
-      selectedPlanBId: null,
-      activeGhostScenarioId: p.scenarios[0]?.id ?? null,
-      committedPlanKey: null,
-    }));
+    setCapabilityCanRotate(true);
+    setRobustBoxMarginBp(1500);
+    setCvarAlphaBp(9000);
+    setLab((s) => resetLabToPreset(s, id));
   };
 
   const resetActivePreset = () => {
-    if (lab.presetId === 'fixture-a' || lab.presetId === 'fixture-b') {
-      applyPreset(lab.presetId);
-    } else {
-      setIsPlaying(false);
-      setReplayStep(null);
-      setLab(defaultLabState());
-    }
+    const targetId =
+      lab.presetId === 'fixture-a' || lab.presetId === 'fixture-b'
+        ? lab.presetId
+        : (lab.basePresetId ?? 'fixture-b');
+    const hadCommitted = lab.committedPlanKey !== null;
+    setIsPlaying(false);
+    setReplayStep(null);
+    setCapabilityCanRotate(true);
+    setRobustBoxMarginBp(1500);
+    setCvarAlphaBp(9000);
+    setLab((s) => resetLabToPreset(s, targetId));
+    setResetAck(hadCommitted ? 'preserved-stock' : 'restored');
   };
 
   const handleChangeProblem = (next: CutProblem) => {
@@ -342,64 +348,36 @@ export function App() {
           </div>
           <div className="lab-brand-text">
             <span className="lab-brand-title">AFTERCUT</span>
-            <span className="lab-brand-tagline">
-              Counterfactual Material Laboratory · Every cut leaves a future.
-            </span>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <div className="lab-nav" role="tablist" aria-label="Experience Mode">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={lab.uiMode === 'explore'}
-              className={`lab-nav-btn ${lab.uiMode === 'explore' ? 'is-active' : ''}`}
-              onClick={() => setLab((s) => ({ ...s, uiMode: 'explore' }))}
-            >
-              Explore
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={lab.uiMode === 'lab'}
-              className={`lab-nav-btn ${lab.uiMode === 'lab' ? 'is-active' : ''}`}
-              onClick={() => setLab((s) => ({ ...s, uiMode: 'lab' }))}
-            >
-              Engineering Lab
-            </button>
-          </div>
-
-          {lab.uiMode === 'lab' && (
-            <nav className="lab-nav" role="tablist" aria-label="Laboratory Views">
-              {TABS.map((t) => {
-                const active = lab.activeTab === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    className={`lab-nav-btn ${active ? 'is-active' : ''}`}
-                    onClick={() => setLab((s) => ({ ...s, activeTab: t.id }))}
-                  >
-                    <span>{t.label}</span>
-                    <span className="lab-nav-shortcut">{t.keyHint}</span>
-                  </button>
-                );
-              })}
-            </nav>
-          )}
+        <div className="lab-mode-switch" role="tablist" aria-label="Experience Mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={lab.uiMode === 'explore'}
+            className={`lab-mode-btn ${lab.uiMode === 'explore' ? 'is-active' : ''}`}
+            onClick={() => setLab((s) => ({ ...s, uiMode: 'explore' }))}
+          >
+            Explore
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={lab.uiMode === 'lab'}
+            className={`lab-mode-btn ${lab.uiMode === 'lab' ? 'is-active' : ''}`}
+            onClick={() => setLab((s) => ({ ...s, uiMode: 'lab' }))}
+          >
+            Engineering Lab
+          </button>
         </div>
 
         <div className="lab-header-actions">
           <div className="preset-select-wrap">
-            <label htmlFor="preset-select" className="preset-label">
-              Preset
-            </label>
             <select
               id="preset-select"
-              className="instrument-select"
+              aria-label="Select preset problem"
+              className="instrument-select instrument-select-quiet"
               value={lab.presetId}
               onChange={(e) => {
                 const val = e.target.value as PresetId;
@@ -413,11 +391,17 @@ export function App() {
           </div>
           <button
             type="button"
-            className="btn"
+            className={`btn ${resetAck !== 'idle' ? 'btn-teal' : ''}`}
             onClick={resetActivePreset}
-            title="Reset parameters and scenarios to selected preset"
+            aria-live="polite"
+            title="Restore active preset parameters and scenarios (preserves any committed shop inventory)"
           >
-            <ResetIcon /> Reset
+            <ResetIcon />{' '}
+            {resetAck === 'preserved-stock'
+              ? 'Reset · Stock Kept'
+              : resetAck === 'restored'
+                ? 'Restored'
+                : 'Reset'}
           </button>
         </div>
       </header>
@@ -449,7 +433,26 @@ export function App() {
           />
         </main>
       ) : (
-        <div className={`lab-body ${railCollapsed ? 'rail-collapsed' : ''}`}>
+        <>
+          <nav className="lab-subnav" role="tablist" aria-label="Laboratory Views">
+            {TABS.map((t) => {
+              const active = lab.activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={`lab-subnav-btn ${active ? 'is-active' : ''}`}
+                  onClick={() => setLab((s) => ({ ...s, activeTab: t.id }))}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className={`lab-body ${railCollapsed ? 'rail-collapsed' : ''}`}>
           <ProblemInspector
             problem={lab.problem}
             collapsed={railCollapsed}
@@ -548,7 +551,8 @@ export function App() {
               <VerifyView problem={resultProblem} bundles={bundles} planA={planA} planB={planB} />
             )}
           </main>
-        </div>
+          </div>
+        </>
       )}
     </div>
   );

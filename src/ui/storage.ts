@@ -1,4 +1,4 @@
-import { PRESET_FIXTURE_B, cloneProblem, cloneScenarios } from './presets';
+import { PRESETS, PRESET_FIXTURE_B, cloneProblem, cloneScenarios } from './presets';
 import type { NavTab, PersistedLabState, PresetId, UiMode } from './types';
 
 const STORAGE_KEY = 'aftercut.lab.v1';
@@ -13,6 +13,7 @@ export function defaultLabState(): PersistedLabState {
     version: 1,
     uiMode: 'explore',
     presetId: 'fixture-b',
+    basePresetId: 'fixture-b',
     activeTab: 'compare',
     problem: cloneProblem(PRESET_FIXTURE_B.problem),
     scenarios: cloneScenarios(PRESET_FIXTURE_B.scenarios),
@@ -43,6 +44,7 @@ export function loadLabState(): PersistedLabState {
       version: 1,
       uiMode,
       presetId,
+      basePresetId: parsed.basePresetId === 'fixture-a' ? 'fixture-a' : 'fixture-b',
       activeTab,
       problem: cloneProblem(parsed.problem),
       scenarios: cloneScenarios(parsed.scenarios),
@@ -64,4 +66,38 @@ export function saveLabState(state: PersistedLabState): void {
   } catch {
     // Ignore storage quota or private browsing errors cleanly.
   }
+}
+
+/**
+ * Restores a built-in preset's problem, scenarios, and plan selections while preserving:
+ * - the user's current experience mode (`explore` | `lab`) and active workspace tab,
+ * - any physically committed shop inventory (`committedPlanKey !== null`) so Reset/preset
+ *   changes never silently discard or corrupt committed shop material.
+ */
+export function resetLabToPreset(
+  current: PersistedLabState,
+  targetId: 'fixture-b' | 'fixture-a',
+): PersistedLabState {
+  const preset = PRESETS[targetId];
+  const baseProblem = cloneProblem(preset.problem);
+  const preserveCommitted = current.committedPlanKey !== null;
+  const nextInventory = preserveCommitted
+    ? (current.problem.inventory ?? []).map((o) => ({ ...o }))
+    : (baseProblem.inventory ?? []);
+
+  return {
+    ...current,
+    presetId: targetId,
+    basePresetId: targetId,
+    problem: {
+      ...baseProblem,
+      inventory: nextInventory,
+    },
+    scenarios: cloneScenarios(preset.scenarios),
+    selectedPlanAId: null,
+    selectedPlanBId: null,
+    activeGhostScenarioId: preset.scenarios[0]?.id ?? null,
+    replaySpeed: 1,
+    committedPlanKey: preserveCommitted ? current.committedPlanKey : null,
+  };
 }

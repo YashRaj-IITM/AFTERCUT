@@ -32,6 +32,9 @@ interface PlanCanvasProps {
   maxDrawWidth?: number;
   maxDrawHeight?: number;
   compactGhostNewSheet?: boolean;
+  hideInternalIds?: boolean;
+  hideSheetCaption?: boolean;
+  showGhostNewSheetInStage?: boolean;
 }
 
 const MARGIN_LEFT = 34;
@@ -75,6 +78,9 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
   maxDrawWidth = DEFAULT_DRAW_MAX_W,
   maxDrawHeight = DEFAULT_DRAW_MAX_H,
   compactGhostNewSheet = true,
+  hideInternalIds = false,
+  hideSheetCaption = false,
+  showGhostNewSheetInStage = true,
 }) => {
   const scale = useMemo(() => {
     const safeW = Math.max(1, syncMaxWidth);
@@ -208,15 +214,18 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
 
     return (
       <div key={sheetId} className="svg-canvas-frame">
-        <div className={captionClass}>
-          <span>{captionLeft}</span>
-          <span>{captionRight}</span>
-        </div>
+        {!hideSheetCaption && (
+          <div className={captionClass}>
+            <span>{captionLeft}</span>
+            <span>{captionRight}</span>
+          </div>
+        )}
         <svg
           className="plan-svg"
           viewBox={`0 0 ${svgW} ${svgH}`}
           width={svgW}
           height={svgH}
+          style={{ width: '100%', maxWidth: `${svgW}px`, height: 'auto' }}
           role="img"
           aria-label={`Cutting layout ${sheetId} (${sheetW} by ${sheetH} mm)`}
         >
@@ -399,17 +408,17 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
                       {dimsLabel && (
                         <text
                           x={rx + rw / 2}
-                          y={ry + rh / 2 - 3}
+                          y={hideInternalIds || !idLabel ? ry + rh / 2 + 3.5 : ry + rh / 2 - 3}
                           textAnchor="middle"
                           fill={showGhostFailureOnOffcuts ? '#8F2B22' : '#43474F'}
-                          fontSize={dimsFontSize}
+                          fontSize={hideInternalIds ? Math.max(dimsFontSize, 10.5) : dimsFontSize}
                           fontFamily="var(--font-mono)"
                           fontWeight="600"
                         >
                           {dimsLabel}
                         </text>
                       )}
-                      {idLabel && (
+                      {!hideInternalIds && idLabel && (
                         <text
                           x={rx + rw / 2}
                           y={ry + rh / 2 + 10}
@@ -736,11 +745,17 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
 
   return (
     <div className="svg-stage">
-      {sheetSlices.map((slice) => {
+      {sheetSlices.map((slice, idx) => {
         const captionLeft =
           slice.layout.source.kind === 'new-stock'
-            ? `${slice.layout.sheetId.toUpperCase()} · NEW STOCK`
-            : `INVENTORY ${slice.layout.source.offcutId.toUpperCase()}`;
+            ? hideInternalIds
+              ? plan.layouts.length > 1
+                ? `NEW STOCK SHEET ${idx + 1}`
+                : 'NEW STOCK SHEET'
+              : `${slice.layout.sheetId.toUpperCase()} · NEW STOCK`
+            : hideInternalIds
+              ? 'REUSED SHOP OFFCUT'
+              : `INVENTORY ${slice.layout.source.offcutId.toUpperCase()}`;
         const captionRight = `${slice.layout.width}×${slice.layout.height} mm`;
 
         return renderSheetSvg(
@@ -785,7 +800,8 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
         })()}
 
       {/* If Ghost Order requires buying a new stock sheet */}
-      {activeGhostScenario &&
+      {showGhostNewSheetInStage &&
+        activeGhostScenario &&
         ghostPlacement?.kind === 'new-stock' &&
         (compactGhostNewSheet ? (
           (() => {

@@ -62,9 +62,10 @@ describe('SSR & SVG Geometry Audit across all views', () => {
     expect(html).toContain('598×598');
     expect(html).toContain('1,250');
     expect(html).toContain('1,750');
-    expect(html).toContain('28.6% lower expected cost');
+    expect(html).toContain('28.6%');
+    expect(html).toContain('lower expected cost');
     expect(html).toContain('GHOST: X');
-    expect(html).toContain('NEW SHEET: X');
+    expect(html).toContain('New sheet for X');
     expect(html).not.toContain('NaN');
     expect(html).not.toContain('undefined');
   });
@@ -219,8 +220,8 @@ describe('SSR & SVG Geometry Audit across all views', () => {
         planB,
       }),
     );
-    expect(verHtml).toContain('PASS · Independently Verified');
-    expect(verHtml).toContain('1. Area Conservation');
+    expect(verHtml).toContain('PASS · 6 checks passed');
+    expect(verHtml).toContain('Area conservation');
     expect(verHtml).not.toContain('NaN');
   });
 

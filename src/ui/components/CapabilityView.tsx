@@ -46,7 +46,7 @@ export const CapabilityView: React.FC<CapabilityViewProps> = ({
             <span className="badge badge-teal">{bundles.length} Plans Evaluated</span>
           </div>
           <span className="panel-subtitle">
-            Exact largest offcut, residual yield, and per-scenario fit via verifyPlan + findFuturePlacement
+            Verified offcut dimensions, residual yield, and per-scenario fit
           </span>
         </div>
 

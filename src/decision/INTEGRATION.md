@@ -19,7 +19,7 @@ import { buildDecisionLedger, compareCapabilities, buildDecisionAtlas, pairSweep
 - **Results** use `DecisionResult<T> = { ok: true; value: T } | { ok: false; issues: VerificationIssue[] }`.
 - **Candidates** are `{ plan: CutPlan; key: string }[]`, the same shape as `generatePlans(...).candidates` and the input to `rankCandidates`.
 - **Wording.** Every "best" or "optimal" here means *best among evaluated candidates* (see `.kiro/steering/claims.md`). The regret and EVPI figures are relative to that candidate set.
-- **Infeasibility.** A scenario with positive probability that some plan cannot produce returns `SCENARIO_INFEASIBLE`, the same as `rankCandidates`.
+- **Infeasibility.** A scenario with positive probability that some plan cannot produce returns `SCENARIO_INFEASIBLE` for the whole analysis. `rankCandidates` instead excludes such candidates individually (`excluded[]`) and aborts only when none remain. The frontend reconciles the two by passing the decision layer exactly the candidates `rankCandidates` ranked. (In the current single-part model a future placement always falls back to new stock, so infeasibility is plan-independent and the two behaviours coincide; the reconciliation keeps them consistent if that changes.)
 
 ---
 
@@ -38,7 +38,7 @@ type BaselineChoice = { kind: 'conventional' } | { kind: 'plan'; planId: string 
 
 | field | meaning |
 |---|---|
-| `entries[]` | One per candidate, in the core ranking order (expected cost, expected regret, kerf, larger offcut, key, id). `rank` is a competition rank, so ties share it. |
+| `entries[]` | One per candidate, in the core ranking order (expected cost, maximum regret, kerf, larger offcut, key, id). `rank` is a competition rank, so ties share it. |
 | `entries[].expectedTotalCostScaled / Minor` | Equals the engine's `expectedCostScaled`. |
 | `entries[].expectedFutureCostScaled / Minor` | Σ bp × future purchase. Total = today × 10000 + future. |
 | `entries[].advantageOverBaselineScaled` | Baseline expected cost minus this one's. Positive means cheaper than the baseline. |

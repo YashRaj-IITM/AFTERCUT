@@ -157,5 +157,5 @@ export function infeasibilityIssues(matrix: DecisionMatrix, positive: (outcomeId
 
 export const cellCost = (row: MatrixRow, outcomeId: string): number | null => row.cells[outcomeId]!.totalCostMinor;
 
-/** Engine ranking order: expected cost, expected regret, kerf, larger largest offcut, key, plan id. */
+/** Engine ranking order: expected cost, maximum regret, kerf, larger largest offcut, key, plan id. */
 export const strCmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);

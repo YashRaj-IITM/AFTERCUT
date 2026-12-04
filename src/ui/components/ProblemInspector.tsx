@@ -1,5 +1,13 @@
 import React from 'react';
-import type { CutProblem, GenerationResult, OffcutRecord, PartSpec, VerificationIssue } from '../../core';
+import type {
+  CutProblem,
+  GenerationProgress,
+  GenerationResult,
+  OffcutRecord,
+  PartSpec,
+  SearchLimit,
+  VerificationIssue,
+} from '../../core';
 import { formatInt } from '../presets';
 import { PanelToggleIcon, PlusIcon, RotateIcon, TrashIcon } from './Icons';
 
@@ -10,7 +18,27 @@ interface ProblemInspectorProps {
   onChangeProblem: (next: CutProblem) => void;
   problemIssues: VerificationIssue[];
   generation: GenerationResult;
+  engineStatus?: 'running' | 'done' | 'error';
+  engineProgress?: GenerationProgress | null;
+  engineError?: string | null;
+  /** True while the displayed results belong to an earlier problem than the one being edited. */
+  resultIsStale?: boolean;
 }
+
+const LIMIT_LABEL: Record<SearchLimit, string> = {
+  maxSheets: 'max sheets',
+  beam: 'beam width',
+  children: 'child-state cap',
+  time: 'time budget',
+  maxPartInstances: 'max part instances',
+};
+
+const STATUS_LABEL: Record<GenerationResult['status'], string> = {
+  ok: 'OK',
+  infeasible: 'Infeasible',
+  'search-limit': 'Search limit',
+  'invalid-input': 'Invalid input',
+};
 
 function toIntOrKeep(raw: string, fallback: number, min: number): number {
   if (raw.trim() === '') return fallback;
@@ -26,6 +54,10 @@ export const ProblemInspector: React.FC<ProblemInspectorProps> = ({
   onChangeProblem,
   problemIssues,
   generation,
+  engineStatus = 'done',
+  engineProgress = null,
+  engineError = null,
+  resultIsStale = false,
 }) => {
   if (collapsed) {
     return (
@@ -333,9 +365,18 @@ export const ProblemInspector: React.FC<ProblemInspectorProps> = ({
         <section className="rail-section">
           <div className="rail-section-head">
             <span className="rail-section-title">Search Engine</span>
-            <span className={`badge ${generation.errors.length === 0 ? 'badge-success' : 'badge-crimson'}`}>
-              {generation.errors.length === 0 ? `${generation.candidates.length} Plans` : 'Blocked'}
-            </span>
+            {engineStatus === 'running' ? (
+              <span className="badge badge-amber" role="status">
+                Computing
+                {engineProgress ? ` ${engineProgress.level}/${engineProgress.levels}` : '…'}
+              </span>
+            ) : engineStatus === 'error' ? (
+              <span className="badge badge-crimson">Engine error</span>
+            ) : (
+              <span className={`badge ${generation.status === 'ok' ? 'badge-success' : 'badge-crimson'}`}>
+                {generation.status === 'ok' ? `${generation.candidates.length} Plans` : STATUS_LABEL[generation.status]}
+              </span>
+            )}
           </div>
           <div className="engine-status-box">
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -347,14 +388,52 @@ export const ProblemInspector: React.FC<ProblemInspectorProps> = ({
               <span className="mono">{formatInt(generation.statesExpanded)}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ color: 'var(--ink-muted)' }}>Generation status</span>
+              <span className="mono">{STATUS_LABEL[generation.status]}</span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span style={{ color: 'var(--ink-muted)' }}>Beam search</span>
               <span className="mono">{generation.truncated ? 'Truncated' : 'Complete in model'}</span>
             </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ color: 'var(--ink-muted)' }}>Limits hit</span>
+              <span className="mono">
+                {generation.limitsHit.length === 0
+                  ? 'none'
+                  : generation.limitsHit.map((l) => LIMIT_LABEL[l]).join(', ')}
+              </span>
+            </div>
+            {engineStatus === 'running' && engineProgress && (
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--ink-muted)' }}>Progress</span>
+                <span className="mono">
+                  level {engineProgress.level}/{engineProgress.levels} · {formatInt(engineProgress.states)} states
+                </span>
+              </div>
+            )}
           </div>
 
-          {generation.truncated && (
+          {resultIsStale && engineStatus === 'running' && (
+            <div className="warning-box" role="status">
+              Recomputing in background; views show the previous result until the new one is ready.
+            </div>
+          )}
+
+          {engineStatus === 'error' && engineError && (
+            <div className="issue-list" role="alert">
+              <div>
+                <strong>ENGINE_ERROR:</strong> {engineError}
+              </div>
+            </div>
+          )}
+
+          {generation.limitHit !== null && (
             <div className="warning-box">
-              Beam width truncated search; recommendation is best among evaluated candidates.
+              {generation.status === 'search-limit'
+                ? `No plan found before the ${LIMIT_LABEL[generation.limitHit]} limit stopped the search; this is not a proof of infeasibility.`
+                : `Search bounded by: ${generation.limitsHit.map((l) => LIMIT_LABEL[l]).join(', ')}${
+                    generation.truncated ? ' (not exhaustive)' : ''
+                  }. Recommendation is best among evaluated candidates.`}
             </div>
           )}
 

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  generatePlans,
   rankCandidates,
   validateProblem,
   validateScenarios,
-  verifyPlan,
   type CutProblem,
   type FutureScenario,
+  type GenerationResult,
+  type RankingResult,
 } from './core';
 import * as decisionEngine from './decision';
 import { extractCutSequence } from './ui/cutSequence';
@@ -17,6 +17,8 @@ import { CapabilityView } from './ui/components/CapabilityView';
 import { DecisionsView } from './ui/components/DecisionsView';
 import { VerifyView } from './ui/components/VerifyView';
 import { evaluateDecisionSuite } from './ui/decisionBridge';
+import { commitPlanToInventory } from './ui/inventoryCommit';
+import { useEngine } from './ui/useEngine';
 import { PRESETS, cloneProblem, cloneScenarios } from './ui/presets';
 import { defaultLabState, loadLabState, saveLabState } from './ui/storage';
 import type { NavTab, PersistedLabState, PlanBundle, PresetId } from './ui/types';
@@ -27,6 +29,16 @@ const TABS: Array<{ id: NavTab; label: string; keyHint: string }> = [
   { id: 'decisions', label: 'Decisions', keyHint: '3' },
   { id: 'verify', label: 'Verify', keyHint: '4' },
 ];
+
+const PENDING_GENERATION: GenerationResult = {
+  candidates: [],
+  status: 'ok',
+  limitHit: null,
+  limitsHit: [],
+  truncated: false,
+  statesExpanded: 0,
+  errors: [],
+};
 
 export function App() {
   const [lab, setLab] = useState<PersistedLabState>(() => loadLabState());
@@ -49,23 +61,40 @@ export function App() {
   const problemIssues = useMemo(() => validateProblem(lab.problem), [lab.problem]);
   const scenarioIssues = useMemo(() => validateScenarios(lab.scenarios), [lab.scenarios]);
 
-  const generation = useMemo(() => generatePlans(lab.problem), [lab.problem]);
+  // Plan generation runs in a Web Worker (cancellable, with progress). Every result-derived value below uses
+  // the problem the snapshot was computed for, so a stale result is never mixed with newer inputs.
+  const engine = useEngine(lab.problem);
+  const snapshot = engine.snapshot;
+  const resultProblem = snapshot?.problem ?? lab.problem;
+  const resultIsStale = snapshot === null || snapshot.problem !== lab.problem;
+  const generation: GenerationResult = snapshot?.generation ?? PENDING_GENERATION;
 
-  const ranking = useMemo(() => {
-    if (generation.candidates.length === 0) {
-      return { ok: false as const, issues: generation.errors.map((m) => ({ code: 'GEN_EMPTY', message: m })) };
+  const ranking = useMemo<RankingResult>(() => {
+    if (!snapshot) {
+      return {
+        ok: false,
+        issues: [
+          engine.status === 'error'
+            ? { code: 'ENGINE_ERROR', message: engine.error ?? 'Engine failed.' }
+            : { code: 'ENGINE_RUNNING', message: 'Computing candidate plans…' },
+        ],
+      };
     }
-    return rankCandidates(lab.problem, generation.candidates, lab.scenarios);
-  }, [lab.problem, generation.candidates, lab.scenarios]);
+    if (generation.candidates.length === 0) {
+      const code = `GENERATION_${generation.status.toUpperCase().replace('-', '_')}`;
+      return { ok: false, issues: generation.errors.map((message) => ({ code, message })) };
+    }
+    return rankCandidates(resultProblem, generation.candidates, lab.scenarios);
+  }, [snapshot, engine.status, engine.error, resultProblem, generation, lab.scenarios]);
 
   const bundles = useMemo<PlanBundle[]>(() => {
-    if (!ranking.ok) return [];
+    if (!ranking.ok || !snapshot) return [];
     const out: PlanBundle[] = [];
     for (const r of ranking.ranked) {
       const cand = generation.candidates.find((c) => c.plan.id === r.planId);
       if (!cand) continue;
-      const v = verifyPlan(lab.problem, cand.plan);
-      if (!v.ok) continue;
+      const v = snapshot.verification[cand.plan.id];
+      if (!v || !v.ok) continue;
       out.push({
         plan: cand.plan,
         key: cand.key,
@@ -77,7 +106,7 @@ export function App() {
       });
     }
     return out;
-  }, [ranking, generation.candidates, lab.problem]);
+  }, [ranking, generation.candidates, snapshot]);
 
   // Resolve Slot A and Slot B with intelligent counterfactual default
   const { planA, planB } = useMemo(() => {
@@ -103,6 +132,14 @@ export function App() {
     return { planA: slotA, planB: counterfactual };
   }, [bundles, lab.selectedPlanAId, lab.selectedPlanBId]);
 
+  // The decision layer sees exactly the candidates the core ranked: per-candidate exclusions made by
+  // rankCandidates (positive-probability infeasible scenarios) never abort the whole decision analysis.
+  const rankedCandidates = useMemo(() => {
+    if (!ranking.ok) return [];
+    const ids = new Set(ranking.ranked.map((r) => r.planId));
+    return generation.candidates.filter((c) => ids.has(c.plan.id));
+  }, [ranking, generation.candidates]);
+
   const decisionSuiteResult = useMemo(() => {
     const probabilityIntervals = lab.scenarios.map((s) => ({
       scenarioId: s.id,
@@ -111,8 +148,8 @@ export function App() {
     }));
     return evaluateDecisionSuite(
       decisionEngine,
-      lab.problem,
-      generation.candidates,
+      resultProblem,
+      rankedCandidates,
       lab.scenarios,
       planA?.plan ?? null,
       planB?.plan ?? null,
@@ -123,8 +160,8 @@ export function App() {
       },
     );
   }, [
-    lab.problem,
-    generation.candidates,
+    resultProblem,
+    rankedCandidates,
     lab.scenarios,
     planA,
     planB,
@@ -262,32 +299,19 @@ export function App() {
   };
 
   const handleCommitPlanOffcuts = (plan: PlanBundle) => {
+    if (resultIsStale) return; // never commit a plan computed for a different problem
     setLab((s) => {
-      // Prevent committing from a mutually exclusive alternative plan or double-committing
-      if (s.committedPlanKey !== null) return s;
-      const existing = new Set((s.problem.inventory ?? []).map((o) => o.id));
-      const newRecords = plan.offcuts.map((offcut) => {
-        const baseId = offcut.id.replace('/', '-');
-        let id = baseId;
-        let counter = 1;
-        while (existing.has(id)) {
-          counter += 1;
-          id = `${baseId}-${counter}`;
-        }
-        existing.add(id);
-        return { id, width: offcut.rect.w, height: offcut.rect.h };
-      });
-      if (newRecords.length === 0) return s;
+      // One physical commit per job (plans are mutually exclusive); consumed inventory is removed and
+      // produced offcuts keep provenance, via the core's remainingOffcuts.
+      const res = commitPlanToInventory(s.problem, plan.plan, plan.key, s.committedPlanKey);
+      if (!res.ok) return s;
       return {
         ...s,
         presetId: 'custom',
-        committedPlanKey: plan.key,
+        committedPlanKey: res.committedPlanKey,
         selectedPlanAId: null,
         selectedPlanBId: null,
-        problem: {
-          ...s.problem,
-          inventory: [...(s.problem.inventory ?? []), ...newRecords],
-        },
+        problem: { ...s.problem, inventory: res.inventory },
       };
     });
   };
@@ -381,12 +405,16 @@ export function App() {
           onChangeProblem={handleChangeProblem}
           problemIssues={problemIssues}
           generation={generation}
+          engineStatus={engine.status}
+          engineProgress={engine.progress}
+          engineError={engine.error}
+          resultIsStale={resultIsStale}
         />
 
         <main className="workspace-main">
           {lab.activeTab === 'compare' && (
             <CompareView
-              problem={lab.problem}
+              problem={resultProblem}
               scenarios={lab.scenarios}
               scenarioIssues={scenarioIssues}
               ranking={ranking}
@@ -431,7 +459,7 @@ export function App() {
 
           {lab.activeTab === 'capability' && (
             <CapabilityView
-              problem={lab.problem}
+              problem={resultProblem}
               scenarios={lab.scenarios}
               bundles={bundles}
               planA={planA}
@@ -448,7 +476,7 @@ export function App() {
 
           {lab.activeTab === 'decisions' && (
             <DecisionsView
-              problem={lab.problem}
+              problem={resultProblem}
               scenarios={lab.scenarios}
               ranking={ranking}
               bundles={bundles}
@@ -465,7 +493,7 @@ export function App() {
           )}
 
           {lab.activeTab === 'verify' && (
-            <VerifyView problem={lab.problem} bundles={bundles} planA={planA} planB={planB} />
+            <VerifyView problem={resultProblem} bundles={bundles} planA={planA} planB={planB} />
           )}
         </main>
       </div>

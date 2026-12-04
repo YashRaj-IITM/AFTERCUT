@@ -227,7 +227,9 @@ export function ledgerFromMatrix(matrix: DecisionMatrix, options: LedgerOptions 
   drafts.sort(
     (a, b) =>
       a.expected - b.expected ||
-      a.regretScaled - b.regretScaled ||
+      // Same tie-break as core rankCandidates: maximum regret. Expected regret differs from expected cost by a
+      // constant across candidates (candidate-relative EVPI), so it can never break a tie.
+      a.maxRegret - b.maxRegret ||
       a.r.kerfAreaMm2 - b.r.kerfAreaMm2 ||
       b.r.largestOffcutAreaMm2 - a.r.largestOffcutAreaMm2 ||
       strCmp(a.r.key, b.r.key) ||

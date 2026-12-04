@@ -8,6 +8,11 @@ import { DecisionAtlasPanel } from './DecisionAtlasPanel';
 import { DecisionLedgerPanel } from './DecisionLedgerPanel';
 import { ParetoAnalysisPanel } from './ParetoAnalysisPanel';
 
+/** Null regret means the scenario is infeasible for this candidate (no cost exists): never show it as +0. */
+function formatRegret(regret: number | null | undefined): string {
+  return regret === null || regret === undefined ? 'n/a (infeasible)' : `+${formatCostMinor(regret)}`;
+}
+
 interface DecisionsViewProps {
   problem: CutProblem;
   scenarios: FutureScenario[];
@@ -102,9 +107,9 @@ export const DecisionsView: React.FC<DecisionsViewProps> = ({
                       <td>{formatCostScaled(r.expectedRegretScaled)}</td>
                       <td>{formatCostMinor(r.maxRegretMinor)}</td>
                       {scenarios.map((s) => (
-                        <td key={s.id}>+{formatCostMinor(r.regretByScenario[s.id] ?? 0)}</td>
+                        <td key={s.id}>{formatRegret(r.regretByScenario[s.id])}</td>
                       ))}
-                      {residualBp > 0 && <td>+{formatCostMinor(r.regretByScenario[NO_ORDER_ID] ?? 0)}</td>}
+                      {residualBp > 0 && <td>{formatRegret(r.regretByScenario[NO_ORDER_ID])}</td>}
                       <td>{formatArea(r.kerfAreaMm2)}</td>
                       <td>
                         <div style={{ display: 'inline-flex', gap: 4 }}>

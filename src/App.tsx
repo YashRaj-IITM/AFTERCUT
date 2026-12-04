@@ -7,7 +7,6 @@ import {
   verifyPlan,
   type CutProblem,
   type FutureScenario,
-  type OffcutRecord,
 } from './core';
 import * as decisionEngine from './decision';
 import { extractCutSequence } from './ui/cutSequence';
@@ -104,7 +103,7 @@ export function App() {
     return { planA: slotA, planB: counterfactual };
   }, [bundles, lab.selectedPlanAId, lab.selectedPlanBId]);
 
-  const decisionSuite = useMemo(() => {
+  const decisionSuiteResult = useMemo(() => {
     const probabilityIntervals = lab.scenarios.map((s) => ({
       scenarioId: s.id,
       minBp: Math.max(0, s.probabilityBp - robustBoxMarginBp),
@@ -133,6 +132,8 @@ export function App() {
     capabilityCanRotate,
     robustBoxMarginBp,
   ]);
+
+  const decisionSuite = decisionSuiteResult && decisionSuiteResult.ok ? decisionSuiteResult.data : null;
 
   const maxReplaySteps = useMemo(() => {
     const countA = planA ? extractCutSequence(planA.plan).length : 0;
@@ -225,6 +226,7 @@ export function App() {
       selectedPlanAId: null,
       selectedPlanBId: null,
       activeGhostScenarioId: p.scenarios[0]?.id ?? null,
+      committedPlanKey: null,
     }));
   };
 
@@ -241,12 +243,14 @@ export function App() {
   const handleChangeProblem = (next: CutProblem) => {
     setIsPlaying(false);
     setReplayStep(null);
+    const nextInv = next.inventory ?? [];
     setLab((s) => ({
       ...s,
       presetId: 'custom',
       problem: next,
       selectedPlanAId: null,
       selectedPlanBId: null,
+      committedPlanKey: nextInv.length === 0 ? null : s.committedPlanKey,
     }));
   };
 
@@ -257,18 +261,50 @@ export function App() {
     }));
   };
 
-  const handlePromoteOffcutToStock = (offcut: OffcutRecord) => {
-    const existing = new Set((lab.problem.inventory ?? []).map((o) => o.id));
-    let id = offcut.id.replace('/', '-');
-    let counter = 1;
-    while (existing.has(id)) {
-      counter += 1;
-      id = `${offcut.id.replace('/', '-')}-${counter}`;
-    }
-    handleChangeProblem({
-      ...lab.problem,
-      inventory: [...(lab.problem.inventory ?? []), { id, width: offcut.width, height: offcut.height }],
+  const handleCommitPlanOffcuts = (plan: PlanBundle) => {
+    setLab((s) => {
+      // Prevent committing from a mutually exclusive alternative plan or double-committing
+      if (s.committedPlanKey !== null) return s;
+      const existing = new Set((s.problem.inventory ?? []).map((o) => o.id));
+      const newRecords = plan.offcuts.map((offcut) => {
+        const baseId = offcut.id.replace('/', '-');
+        let id = baseId;
+        let counter = 1;
+        while (existing.has(id)) {
+          counter += 1;
+          id = `${baseId}-${counter}`;
+        }
+        existing.add(id);
+        return { id, width: offcut.rect.w, height: offcut.rect.h };
+      });
+      if (newRecords.length === 0) return s;
+      return {
+        ...s,
+        presetId: 'custom',
+        committedPlanKey: plan.key,
+        selectedPlanAId: null,
+        selectedPlanBId: null,
+        problem: {
+          ...s.problem,
+          inventory: [...(s.problem.inventory ?? []), ...newRecords],
+        },
+      };
     });
+  };
+
+  const handleClearCommittedInventory = () => {
+    setIsPlaying(false);
+    setReplayStep(null);
+    setLab((s) => ({
+      ...s,
+      committedPlanKey: null,
+      selectedPlanAId: null,
+      selectedPlanBId: null,
+      problem: {
+        ...s.problem,
+        inventory: [],
+      },
+    }));
   };
 
   return (
@@ -357,6 +393,8 @@ export function App() {
               bundles={bundles}
               planA={planA}
               planB={planB}
+              decisionSuiteResult={decisionSuiteResult}
+              committedPlanKey={lab.committedPlanKey}
               activeGhostScenarioId={lab.activeGhostScenarioId}
               replayStep={replayStep}
               maxReplaySteps={maxReplaySteps}
@@ -385,7 +423,9 @@ export function App() {
                 setReplayStep(null);
               }}
               onChangeReplaySpeed={(speed) => setLab((s) => ({ ...s, replaySpeed: speed }))}
-              onPromoteOffcutToStock={handlePromoteOffcutToStock}
+              onCommitPlanOffcuts={handleCommitPlanOffcuts}
+              onClearCommittedInventory={handleClearCommittedInventory}
+              onNavigateDecisions={() => setLab((s) => ({ ...s, activeTab: 'decisions' }))}
             />
           )}
 
@@ -396,11 +436,13 @@ export function App() {
               bundles={bundles}
               planA={planA}
               planB={planB}
+              committedPlanKey={lab.committedPlanKey}
               capabilityComparison={decisionSuite?.capabilityComparison ?? null}
               planACapability={decisionSuite?.planACapability ?? null}
               capabilityCanRotate={capabilityCanRotate}
               onToggleCapabilityRotate={() => setCapabilityCanRotate((v) => !v)}
-              onPromoteOffcutToStock={handlePromoteOffcutToStock}
+              onCommitPlanOffcuts={handleCommitPlanOffcuts}
+              onClearCommittedInventory={handleClearCommittedInventory}
             />
           )}
 

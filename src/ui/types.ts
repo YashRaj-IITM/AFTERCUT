@@ -11,7 +11,6 @@ export interface PresetDefinition {
   subtitle: string;
   problem: CutProblem;
   scenarios: FutureScenario[];
-  /** Preferred candidate signatures or hand-built counterfactual references */
   description: string;
 }
 
@@ -25,6 +24,8 @@ export interface PersistedLabState {
   selectedPlanBId: string | null;
   activeGhostScenarioId: string | null;
   replaySpeed: 0.5 | 1 | 2;
+  /** Canonical key of the single plan whose offcuts were physically committed to shop inventory. */
+  committedPlanKey: string | null;
 }
 
 export interface HoveredElement {

@@ -13,11 +13,13 @@ interface CapabilityViewProps {
   bundles: PlanBundle[];
   planA: PlanBundle | null;
   planB: PlanBundle | null;
+  committedPlanKey: string | null;
   capabilityComparison: CapabilityComparison | null;
   planACapability: PlanCapability | null;
   capabilityCanRotate?: boolean;
   onToggleCapabilityRotate?: () => void;
-  onPromoteOffcutToStock: (offcut: { id: string; width: number; height: number }) => void;
+  onCommitPlanOffcuts: (plan: PlanBundle) => void;
+  onClearCommittedInventory: () => void;
 }
 
 export const CapabilityView: React.FC<CapabilityViewProps> = ({
@@ -26,11 +28,13 @@ export const CapabilityView: React.FC<CapabilityViewProps> = ({
   bundles,
   planA,
   planB,
+  committedPlanKey,
   capabilityComparison,
   planACapability,
   capabilityCanRotate = true,
   onToggleCapabilityRotate,
-  onPromoteOffcutToStock,
+  onCommitPlanOffcuts,
+  onClearCommittedInventory,
 }) => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -198,17 +202,13 @@ export const CapabilityView: React.FC<CapabilityViewProps> = ({
       <OffcutInventoryPanel
         problem={problem}
         scenarios={scenarios}
-        planALabel={`A · ${planA?.plan.id ?? '-'}`}
-        planAOffcuts={planA?.offcuts.map((o) => ({ id: o.id, width: o.rect.w, height: o.rect.h })) ?? []}
-        planBLabel={planB && planB.plan.id !== planA?.plan.id ? `B · ${planB.plan.id}` : null}
-        planBOffcuts={
-          planB && planB.plan.id !== planA?.plan.id
-            ? planB.offcuts.map((o) => ({ id: o.id, width: o.rect.w, height: o.rect.h }))
-            : []
-        }
+        planA={planA}
+        planB={planB}
+        committedPlanKey={committedPlanKey}
         highlightedOffcutId={null}
         onHighlightOffcut={() => {}}
-        onPromoteOffcutToStock={onPromoteOffcutToStock}
+        onCommitPlanOffcuts={onCommitPlanOffcuts}
+        onClearCommittedInventory={onClearCommittedInventory}
       />
     </div>
   );

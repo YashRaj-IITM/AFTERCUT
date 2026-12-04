@@ -10,8 +10,8 @@ import type { PresetDefinition } from './types';
 
 export const PRESET_FIXTURE_B: PresetDefinition = {
   id: 'fixture-b',
-  name: 'Fixture B · Multi-Scenario Fork',
-  shortName: 'Fixture B (1000×1000)',
+  name: 'Square Sheet · Two Future Scenarios (1000×1000)',
+  shortName: 'Square Sheet (1000×1000)',
   subtitle: '2× 580×400 mm · Kerf 2 mm · Scenarios X & Y',
   description:
     'Two identical 580×400 mm parts on a 1000×1000 mm sheet. Stacking leaves a 418×1000 mm strip (fits Y: 400×900); rotating one leaves a 598×598 mm block (fits X: 550×550). Optimal choice flips as scenario probabilities shift.',
@@ -21,8 +21,8 @@ export const PRESET_FIXTURE_B: PresetDefinition = {
 
 export const PRESET_FIXTURE_A: PresetDefinition = {
   id: 'fixture-a',
-  name: 'Fixture A · Guillotine Orientation',
-  shortName: 'Fixture A (1000×800)',
+  name: 'Panel Orientation · Single Future Order (1000×800)',
+  shortName: 'Panel Orientation (1000×800)',
   subtitle: '1× 600×400 mm · Kerf 3 mm · Future 900×350',
   description:
     'One 600×400 mm panel on a 1000×800 mm sheet with 3 mm kerf. Horizontal-first cut leaves a 1000×397 mm strip that accommodates a 900×350 mm future order at +0 cost; vertical-first strands the offcut and forces a second sheet.',

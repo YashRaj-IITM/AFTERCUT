@@ -2,13 +2,13 @@ import React, { useMemo, useState } from 'react';
 import type {
   CutProblem,
   FutureScenario,
-  OffcutRecord,
   RankingResult,
   VerificationIssue,
 } from '../../core';
 import { firstCutAxis } from '../../core';
 import { extractCutSequence } from '../cutSequence';
-import { formatArea, formatCostMinor, formatCostScaled } from '../presets';
+import type { DecisionSuiteError, DecisionSuiteResult } from '../decisionBridge';
+import { formatArea, formatBpAsPercent, formatCostMinor, formatCostScaled } from '../presets';
 import type { HoveredElement, PlanBundle } from '../types';
 import { CostCrossoverChart } from './CostCrossoverChart';
 import { PauseIcon, PlayIcon, ResetIcon, StepBackIcon, StepForwardIcon } from './Icons';
@@ -24,6 +24,8 @@ interface CompareViewProps {
   bundles: PlanBundle[];
   planA: PlanBundle | null;
   planB: PlanBundle | null;
+  decisionSuiteResult: DecisionSuiteResult | DecisionSuiteError | null;
+  committedPlanKey: string | null;
   activeGhostScenarioId: string | null;
   replayStep: number | null;
   maxReplaySteps: number;
@@ -38,7 +40,9 @@ interface CompareViewProps {
   onSetReplayStep: (step: number | null) => void;
   onResetReplay: () => void;
   onChangeReplaySpeed: (speed: 0.5 | 1 | 2) => void;
-  onPromoteOffcutToStock: (offcut: OffcutRecord) => void;
+  onCommitPlanOffcuts: (plan: PlanBundle) => void;
+  onClearCommittedInventory: () => void;
+  onNavigateDecisions?: () => void;
 }
 
 export const CompareView: React.FC<CompareViewProps> = ({
@@ -49,6 +53,8 @@ export const CompareView: React.FC<CompareViewProps> = ({
   bundles,
   planA,
   planB,
+  decisionSuiteResult,
+  committedPlanKey,
   activeGhostScenarioId,
   replayStep,
   maxReplaySteps,
@@ -63,18 +69,23 @@ export const CompareView: React.FC<CompareViewProps> = ({
   onSetReplayStep,
   onResetReplay,
   onChangeReplaySpeed,
-  onPromoteOffcutToStock,
+  onCommitPlanOffcuts,
+  onClearCommittedInventory,
+  onNavigateDecisions,
 }) => {
   const [highlightedOffcutId, setHighlightedOffcutId] = useState<string | null>(null);
   const [hoverA, setHoverA] = useState<HoveredElement | null>(null);
   const [hoverB, setHoverB] = useState<HoveredElement | null>(null);
+  const [showAllCandidates, setShowAllCandidates] = useState(false);
 
   const activeGhostScenario = useMemo(
     () => scenarios.find((s) => s.id === activeGhostScenarioId) ?? null,
     [scenarios, activeGhostScenarioId],
   );
 
-  // Compute shared scale dimensions across Plan A and Plan B sheets (including stock size)
+  const decisionData = decisionSuiteResult && decisionSuiteResult.ok ? decisionSuiteResult.data : null;
+
+  // Shared 1:1 scale across Plan A and Plan B
   const { syncMaxWidth, syncMaxHeight } = useMemo(() => {
     let w = problem.stock.width;
     let h = problem.stock.height;
@@ -100,6 +111,39 @@ export const CompareView: React.FC<CompareViewProps> = ({
     return `Cut ${replayStep}/${maxReplaySteps} · ${cutA.sheetId} ${axisTag} @ ${cutA.at} mm`;
   }, [replayStep, maxReplaySteps, cutsA]);
 
+  // Visible rows in candidate table: Top 5 + selected Slot A / Slot B if outside Top 5
+  const visibleBundles = useMemo(() => {
+    if (showAllCandidates || bundles.length <= 5) return bundles;
+    const top5 = bundles.slice(0, 5);
+    const ids = new Set(top5.map((b) => b.plan.id));
+    if (planA && !ids.has(planA.plan.id)) {
+      top5.push(planA);
+      ids.add(planA.plan.id);
+    }
+    if (planB && !ids.has(planB.plan.id)) {
+      top5.push(planB);
+    }
+    return top5;
+  }, [bundles, showAllCandidates, planA, planB]);
+
+  // Live financial summary for top banner
+  const activeOutcomeA = useMemo(() => {
+    if (!planA || !activeGhostScenario) return null;
+    return planA.ranked.evaluation.outcomes.find((o) => o.scenarioId === activeGhostScenario.id) ?? null;
+  }, [planA, activeGhostScenario]);
+
+  const activeOutcomeB = useMemo(() => {
+    if (!planB || !activeGhostScenario) return null;
+    return planB.ranked.evaluation.outcomes.find((o) => o.scenarioId === activeGhostScenario.id) ?? null;
+  }, [planB, activeGhostScenario]);
+
+  const sheetsAvoided = useMemo(() => {
+    if (!activeOutcomeA || !activeOutcomeB) return 0;
+    const aNeedsSheet = activeOutcomeA.placement.kind === 'new-stock' ? 1 : 0;
+    const bNeedsSheet = activeOutcomeB.placement.kind === 'new-stock' ? 1 : 0;
+    return Math.max(0, bNeedsSheet - aNeedsSheet);
+  }, [activeOutcomeA, activeOutcomeB]);
+
   const renderPlanViewport = (
     slot: 'A' | 'B',
     bundle: PlanBundle | null,
@@ -113,10 +157,10 @@ export const CompareView: React.FC<CompareViewProps> = ({
         <div className="plan-viewport-card">
           <div className="plan-card-head">
             <span className="plan-slot-label">Plan {slot}</span>
-            <span className="badge badge-crimson">No verified plan</span>
+            <span className="badge badge-crimson">Unavailable</span>
           </div>
-          <div className="svg-stage" style={{ justifyContent: 'center', alignItems: 'center', color: 'var(--ink-muted)' }}>
-            Adjust parameters or scenarios to generate feasible cutting plans.
+          <div className="svg-stage" style={{ alignItems: 'center', color: 'var(--ink-muted)' }}>
+            No feasible plan for current parameters and positive-probability scenarios.
           </div>
         </div>
       );
@@ -165,17 +209,17 @@ export const CompareView: React.FC<CompareViewProps> = ({
         {/* Metrics Strip */}
         <div className="plan-metrics-strip">
           <div className="metric-cell">
-            <span className="metric-k">Today Cost</span>
+            <span className="metric-k">Purchase Today</span>
             <span className="metric-v">{formatCostMinor(r.evaluation.todayCostMinor)}</span>
           </div>
           <div className="metric-cell">
-            <span className="metric-k">Expected Cost</span>
+            <span className="metric-k">Expected Total</span>
             <span className={`metric-v ${isWinner ? 'is-teal' : ''}`}>
               {formatCostScaled(r.expectedCostScaled)}
             </span>
           </div>
           <div className="metric-cell">
-            <span className="metric-k">Exp. Regret</span>
+            <span className="metric-k">Avg Downside (Regret)</span>
             <span className={`metric-v ${r.expectedRegretScaled === 0 ? 'is-teal' : 'is-amber'}`}>
               {formatCostScaled(r.expectedRegretScaled)}
             </span>
@@ -200,17 +244,17 @@ export const CompareView: React.FC<CompareViewProps> = ({
             {outcome.placement.kind === 'existing-offcut' ? (
               <>
                 <span className="mono">
-                  <strong>GHOST {activeGhostScenario.id}:</strong> Fits offcut {outcome.placement.offcutId}
-                  {outcome.placement.rotated ? ' (rotated 90°)' : ''}
+                  <strong>Ghost {activeGhostScenario.id}:</strong> Fits offcut {outcome.placement.offcutId}
+                  {outcome.placement.rotated ? ' (90°)' : ''}
                 </span>
                 <span className="mono" style={{ fontWeight: 700 }}>
-                  +0 COST · Total {formatCostMinor(r.evaluation.todayCostMinor)}
+                  +0 future cost · Total {formatCostMinor(r.evaluation.todayCostMinor)}
                 </span>
               </>
             ) : outcome.placement.kind === 'new-stock' ? (
               <>
                 <span className="mono">
-                  <strong>GHOST {activeGhostScenario.id}:</strong> Fails all offcuts → Forces new sheet
+                  <strong>Ghost {activeGhostScenario.id}:</strong> Fails offcuts → +1 new sheet
                 </span>
                 <span className="mono" style={{ fontWeight: 700 }}>
                   +{formatCostMinor(outcome.placement.additionalCostMinor)} · Total{' '}
@@ -220,7 +264,7 @@ export const CompareView: React.FC<CompareViewProps> = ({
             ) : (
               <>
                 <span className="mono">
-                  <strong>GHOST {activeGhostScenario.id}:</strong> Infeasible on stock {problem.stock.width}×
+                  <strong>Ghost {activeGhostScenario.id}:</strong> Infeasible on {problem.stock.width}×
                   {problem.stock.height}
                 </span>
                 <span className="mono" style={{ fontWeight: 700 }}>
@@ -270,7 +314,7 @@ export const CompareView: React.FC<CompareViewProps> = ({
             </span>
           ) : (
             <span style={{ color: 'var(--ink-muted)' }}>
-              {bundle.parts.length} parts · {bundle.offcuts.length} offcuts · Largest offcut{' '}
+              {bundle.parts.length} parts · {bundle.offcuts.length} offcuts · Largest{' '}
               {formatArea(r.largestOffcutAreaMm2)}
               {otherBundle &&
               r.expectedCostScaled !== otherBundle.ranked.expectedCostScaled &&
@@ -279,17 +323,71 @@ export const CompareView: React.FC<CompareViewProps> = ({
                 : ''}
             </span>
           )}
-          <span style={{ color: 'var(--ink-muted)' }}>
-            {firstCutAxis(bundle.plan)} first
-          </span>
+          <span style={{ color: 'var(--ink-muted)' }}>{firstCutAxis(bundle.plan)} first</span>
         </div>
       </article>
     );
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {/* Scenario & Ghost Order Controls */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {/* Restrained Live Decision Summary Strip */}
+      {decisionSuiteResult && !decisionSuiteResult.ok ? (
+        <div className="issue-list" role="alert">
+          {decisionSuiteResult.issues.map((iss, idx) => (
+            <div key={idx}>
+              <strong>{iss.code}:</strong> {iss.message}
+            </div>
+          ))}
+        </div>
+      ) : decisionData && planA ? (
+        <div className="decision-summary-strip" role="status" aria-label="Modeled Decision Summary">
+          <div className="decision-summary-main">
+            <span className="decision-summary-headline">
+              {decisionData.ledger.baseline.recommendedAdvantageScaled > 0 ? (
+                <>
+                  {planA.plan.id} saves{' '}
+                  <span className="mono" style={{ color: 'var(--teal)' }}>
+                    +{formatCostScaled(decisionData.ledger.baseline.recommendedAdvantageScaled)}
+                  </span>{' '}
+                  expected vs conventional ({decisionData.ledger.baseline.planId})
+                </>
+              ) : (
+                <>
+                  Recommended: <span className="mono">{planA.plan.id}</span> · Expected total{' '}
+                  <span className="mono">{formatCostScaled(planA.ranked.expectedCostScaled)}</span>
+                </>
+              )}
+            </span>
+            <span className="decision-summary-sub">
+              {activeGhostScenario && activeOutcomeA
+                ? activeOutcomeA.placement.kind === 'existing-offcut'
+                  ? `Ghost ${activeGhostScenario.id} fits ${activeOutcomeA.placement.offcutId} (+0 cost${sheetsAvoided > 0 ? `, ${sheetsAvoided} new sheet avoided vs ${planB?.plan.id}` : ''})`
+                  : activeOutcomeA.placement.kind === 'new-stock'
+                    ? `Ghost ${activeGhostScenario.id} requires +1 new sheet (+${formatCostMinor(activeOutcomeA.placement.additionalCostMinor)})`
+                    : `Ghost ${activeGhostScenario.id} is infeasible on current stock`
+                : 'Best among evaluated candidates · Costs in minor units'}
+            </span>
+          </div>
+
+          <div className="decision-summary-kpis">
+            <span className="badge badge-teal">
+              Exp. Total: {formatCostScaled(planA.ranked.expectedCostScaled)}
+            </span>
+            <span className="badge badge-amber">
+              EVPI: {formatCostScaled(decisionData.ledger.evpi.evpiScaled)}
+            </span>
+            {decisionData.ledger.entries[0] && (
+              <span className="badge">
+                CVaR{Math.round(decisionData.ledger.alphaBp / 100)}:{' '}
+                {formatCostMinor(decisionData.ledger.entries[0].cvar.valueMinor)}
+              </span>
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Compact Scenario & Ghost Order Controls (above the fold) */}
       <ScenarioControls
         scenarios={scenarios}
         activeGhostScenarioId={activeGhostScenarioId}
@@ -297,6 +395,12 @@ export const CompareView: React.FC<CompareViewProps> = ({
         onSelectGhostScenario={onSelectGhostScenario}
         onChangeScenarios={onChangeScenarios}
       />
+
+      {/* Synchronized Side-by-Side Cutting Layouts (Above the fold on 1280x800 / 1440x900) */}
+      <div className="compare-grid">
+        {renderPlanViewport('A', planA, planB, onSelectPlanA, hoverA, setHoverA)}
+        {renderPlanViewport('B', planB, planA, onSelectPlanB, hoverB, setHoverB)}
+      </div>
 
       {/* Animated Cut Replay Toolbar */}
       <div className="replay-bar" role="region" aria-label="Animated Cut Replay Controls">
@@ -377,22 +481,25 @@ export const CompareView: React.FC<CompareViewProps> = ({
         </div>
       </div>
 
-      {/* Synchronized Side-by-Side Cutting Layouts */}
-      <div className="compare-grid">
-        {renderPlanViewport('A', planA, planB, onSelectPlanA, hoverA, setHoverA)}
-        {renderPlanViewport('B', planB, planA, onSelectPlanB, hoverB, setHoverB)}
-      </div>
-
-      {/* Candidate Ranking Table + Cost Sensitivity Chart */}
+      {/* Candidate Table + Balanced Cost Sensitivity & Risk Snapshot */}
       <div className="analytics-split">
         <section className="panel" aria-label="Evaluated Candidate Plans">
           <div className="panel-header">
             <div className="panel-title">
               <span>Evaluated Candidates ({bundles.length})</span>
             </div>
-            <span className="panel-subtitle">
-              Best among evaluated candidates · Click A or B to compare
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span className="panel-subtitle">Best among evaluated candidates</span>
+              {bundles.length > 5 && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setShowAllCandidates((v) => !v)}
+                >
+                  {showAllCandidates ? 'Top 5' : `Show all (${bundles.length})`}
+                </button>
+              )}
+            </div>
           </div>
           <div className="data-table-wrap">
             <table className="data-table">
@@ -401,16 +508,15 @@ export const CompareView: React.FC<CompareViewProps> = ({
                   <th className="align-left">Rank</th>
                   <th className="align-left">Plan</th>
                   <th>Sheets</th>
-                  <th>Exp. Cost</th>
-                  <th>Exp. Regret</th>
-                  <th>Max Regret</th>
+                  <th>Exp. Total</th>
+                  <th>Downside</th>
                   <th>Largest Offcut</th>
-                  <th className="align-left">Scenarios</th>
+                  <th className="align-left">Future Fit</th>
                   <th>Compare</th>
                 </tr>
               </thead>
               <tbody>
-                {bundles.slice(0, 12).map((b) => {
+                {visibleBundles.map((b) => {
                   const r = b.ranked;
                   const isA = planA?.plan.id === b.plan.id;
                   const isB = planB?.plan.id === b.plan.id;
@@ -431,7 +537,6 @@ export const CompareView: React.FC<CompareViewProps> = ({
                         {formatCostScaled(r.expectedCostScaled)}
                       </td>
                       <td>{formatCostScaled(r.expectedRegretScaled)}</td>
-                      <td>{formatCostMinor(r.maxRegretMinor)}</td>
                       <td>{formatArea(r.largestOffcutAreaMm2)}</td>
                       <td className="align-left">
                         <div style={{ display: 'flex', gap: 3 }}>
@@ -477,33 +582,65 @@ export const CompareView: React.FC<CompareViewProps> = ({
           </div>
         </section>
 
-        <CostCrossoverChart
-          problem={problem}
-          scenarios={scenarios}
-          planA={planA?.plan ?? null}
-          planB={planB?.plan ?? null}
-          planALabel={planA?.plan.id ?? 'Plan A'}
-          planBLabel={planB?.plan.id ?? 'Plan B'}
-        />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <CostCrossoverChart
+            problem={problem}
+            scenarios={scenarios}
+            planA={planA?.plan ?? null}
+            planB={planB?.plan ?? null}
+            planALabel={planA?.plan.id ?? 'Plan A'}
+            planBLabel={planB?.plan.id ?? 'Plan B'}
+          />
+
+          {/* Balanced Decision Engine Snapshot (eliminates empty void below chart) */}
+          {decisionData && (
+            <section className="panel" aria-label="Decision Engine Snapshot">
+              <div className="panel-header">
+                <div className="panel-title">Decision Risk &amp; Boundary Snapshot</div>
+                {onNavigateDecisions && (
+                  <button type="button" className="btn btn-sm" onClick={onNavigateDecisions}>
+                    Full Ledger →
+                  </button>
+                )}
+              </div>
+              <div className="plan-metrics-strip">
+                <div className="metric-cell">
+                  <span className="metric-k">Foresight Value (EVPI)</span>
+                  <span className="metric-v is-amber">{formatCostScaled(decisionData.ledger.evpi.evpiScaled)}</span>
+                </div>
+                <div className="metric-cell">
+                  <span className="metric-k">Nearest Flip Shift</span>
+                  <span className="metric-v">
+                    {decisionData.boundary?.nearest
+                      ? `${(decisionData.boundary.nearest.shiftBp.value / 100).toFixed(1)}%`
+                      : 'None'}
+                  </span>
+                </div>
+                <div className="metric-cell">
+                  <span className="metric-k">Pareto Frontier</span>
+                  <span className="metric-v is-teal">{decisionData.pareto.frontierPlanIds.length} plan(s)</span>
+                </div>
+                <div className="metric-cell">
+                  <span className="metric-k">Atlas Regimes</span>
+                  <span className="metric-v">{decisionData.atlas?.intervals.length ?? 1}</span>
+                </div>
+              </div>
+            </section>
+          )}
+        </div>
       </div>
 
-      {/* Offcut Inventory Thumbnails */}
+      {/* Offcut Preview & Single-Plan Physical Inventory Commit */}
       <OffcutInventoryPanel
         problem={problem}
         scenarios={scenarios}
-        planALabel={`A · ${planA?.plan.id ?? '-'}`}
-        planAOffcuts={
-          planA?.offcuts.map((o) => ({ id: o.id, width: o.rect.w, height: o.rect.h })) ?? []
-        }
-        planBLabel={planB && planB.plan.id !== planA?.plan.id ? `B · ${planB.plan.id}` : null}
-        planBOffcuts={
-          planB && planB.plan.id !== planA?.plan.id
-            ? planB.offcuts.map((o) => ({ id: o.id, width: o.rect.w, height: o.rect.h }))
-            : []
-        }
+        planA={planA}
+        planB={planB}
+        committedPlanKey={committedPlanKey}
         highlightedOffcutId={highlightedOffcutId}
         onHighlightOffcut={setHighlightedOffcutId}
-        onPromoteOffcutToStock={onPromoteOffcutToStock}
+        onCommitPlanOffcuts={onCommitPlanOffcuts}
+        onClearCommittedInventory={onClearCommittedInventory}
       />
     </div>
   );

@@ -30,12 +30,12 @@ interface PlanCanvasProps {
   onHoverElement: (el: HoveredElement | null) => void;
 }
 
-const MARGIN_LEFT = 36;
-const MARGIN_TOP = 20;
-const MARGIN_RIGHT = 14;
-const MARGIN_BOTTOM = 12;
-const DRAW_MAX_W = 460;
-const DRAW_MAX_H = 300;
+const MARGIN_LEFT = 34;
+const MARGIN_TOP = 18;
+const MARGIN_RIGHT = 12;
+const MARGIN_BOTTOM = 10;
+const DRAW_MAX_W = 215;
+const DRAW_MAX_H = 205;
 
 function pickTickStep(maxMm: number): number {
   if (maxMm <= 400) return 100;
@@ -112,7 +112,7 @@ export const PlanCanvas: React.FC<PlanCanvasProps> = ({
     return (problem.inventory ?? []).find((o) => o.id === ghostPlacement.offcutId) ?? null;
   }, [ghostPlacement, ghostSheetOffcutTarget, problem.inventory]);
 
-  const renderRectTextFits = (rectPxW: number, rectPxH: number) => rectPxW >= 46 && rectPxH >= 24;
+  const renderRectTextFits = (rectPxW: number, rectPxH: number) => rectPxW >= 40 && rectPxH >= 20;
 
   const renderSheetSvg = (
     sheetId: string,

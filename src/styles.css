@@ -539,10 +539,48 @@ button {
 
 .workspace-main {
   min-width: 0;
-  padding: 14px 18px 28px;
+  padding: 10px 16px 24px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
+}
+
+.decision-summary-strip {
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--teal);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.decision-summary-main {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.decision-summary-headline {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.decision-summary-sub {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+
+.decision-summary-kpis {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .panel {
@@ -847,16 +885,20 @@ input[type='range'].drafting-slider::-moz-range-thumb {
 
 .svg-stage {
   background-color: var(--bg-canvas);
-  padding: 12px;
+  padding: 10px;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
   gap: 10px;
-  min-height: 310px;
+  min-height: 252px;
   position: relative;
 }
 
 .svg-canvas-frame {
-  width: 100%;
+  flex: 0 1 auto;
+  max-width: 100%;
   overflow-x: auto;
   display: flex;
   flex-direction: column;
@@ -946,7 +988,7 @@ input[type='range'].drafting-slider::-moz-range-thumb {
 
 .data-table th {
   text-align: right;
-  padding: 7px 10px;
+  padding: 5px 8px;
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
@@ -964,7 +1006,7 @@ input[type='range'].drafting-slider::-moz-range-thumb {
 
 .data-table td {
   text-align: right;
-  padding: 7px 10px;
+  padding: 5px 8px;
   border-bottom: 1px solid var(--line);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;

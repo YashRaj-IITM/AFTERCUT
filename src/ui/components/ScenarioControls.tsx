@@ -19,9 +19,18 @@ export const ScenarioControls: React.FC<ScenarioControlsProps> = ({
   onChangeScenarios,
 }) => {
   const [linkPair, setLinkPair] = useState(true);
+  const [editorExpanded, setEditorExpanded] = useState(false);
+
   const totalBp = scenarios.reduce((s, item) => s + item.probabilityBp, 0);
   const residualBp = Math.max(0, 10000 - totalBp);
   const isTwoScenarioPair = scenarios.length === 2;
+
+  // Primary interactive scenario for the compact inline probability slider
+  const primaryIdx = Math.max(
+    0,
+    scenarios.findIndex((s) => s.id === activeGhostScenarioId),
+  );
+  const primaryScenario = scenarios[primaryIdx] ?? null;
 
   const updateScenario = (idx: number, patch: Partial<FutureScenario>) => {
     onChangeScenarios(scenarios.map((s, i) => (i === idx ? { ...s, ...patch } : s)));
@@ -36,7 +45,6 @@ export const ScenarioControls: React.FC<ScenarioControlsProps> = ({
   const setProbabilityPercent = (idx: number, percent: number) => {
     const clampedBp = Math.max(0, Math.min(10000, Math.round(percent * 100)));
     if (isTwoScenarioPair && linkPair && totalBp === 10000) {
-      // Linked complementary pair when mass is 100% (like Fixture B X/Y)
       const otherIdx = idx === 0 ? 1 : 0;
       onChangeScenarios(
         scenarios.map((s, i) =>
@@ -91,6 +99,7 @@ export const ScenarioControls: React.FC<ScenarioControlsProps> = ({
       },
     ]);
     onSelectGhostScenario(id);
+    setEditorExpanded(true);
   };
 
   const removeScenario = (idx: number) => {
@@ -102,33 +111,16 @@ export const ScenarioControls: React.FC<ScenarioControlsProps> = ({
     }
   };
 
+  const showDetails = editorExpanded || scenarioIssues.length > 0;
+
   return (
     <section className="panel" aria-label="Future Scenarios and Ghost Order Controls">
-      <div className="panel-header">
-        <div className="panel-title">
-          <span>Future Scenarios &amp; Ghost Order Overlay</span>
-          <span className={`badge ${totalBp <= 10000 ? 'badge-teal' : 'badge-crimson'}`}>
-            Mass {formatBpAsPercent(totalBp)}
-            {residualBp > 0 && totalBp <= 10000 ? ` · No-order ${formatBpAsPercent(residualBp)}` : ''}
-          </span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          {totalBp !== 10000 && scenarios.length > 0 && (
-            <button type="button" className="btn btn-sm" onClick={normalizeTo100}>
-              Normalize 100%
-            </button>
-          )}
-          <button type="button" className="btn btn-sm" onClick={addScenario} disabled={scenarios.length >= 6}>
-            <PlusIcon /> Scenario
-          </button>
-        </div>
-      </div>
-
-      <div className="scenario-bar">
+      <div className="scenario-bar" style={{ padding: '8px 12px', gap: 8 }}>
+        {/* Compact Single-Row Control Strip */}
         <div className="scenario-bar-top">
           <div className="ghost-selector" role="group" aria-label="Ghost Order Canvas Overlay">
-            <span className="preset-label" style={{ marginRight: 4 }}>
-              Ghost Overlay:
+            <span className="preset-label" style={{ marginRight: 2 }}>
+              Ghost Order:
             </span>
             <button
               type="button"
@@ -152,129 +144,194 @@ export const ScenarioControls: React.FC<ScenarioControlsProps> = ({
               </button>
             ))}
           </div>
-          {isTwoScenarioPair && (
+
+          {/* Inline Probability Slider for immediate feedback above the fold */}
+          {primaryScenario && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                minWidth: 220,
+                flex: '0 1 300px',
+              }}
+            >
+              <span className="mono" style={{ fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }}>
+                P({primaryScenario.id})
+              </span>
+              <input
+                type="range"
+                className="drafting-slider"
+                min={0}
+                max={100}
+                step={1}
+                aria-label={`Quick probability slider for ${primaryScenario.id}`}
+                value={Math.round(primaryScenario.probabilityBp / 100)}
+                onChange={(e) => setProbabilityPercent(primaryIdx, Number(e.target.value))}
+              />
+              <span className="mono" style={{ fontSize: 11, minWidth: 44, textAlign: 'right' }}>
+                {formatBpAsPercent(primaryScenario.probabilityBp)}
+              </span>
+            </div>
+          )}
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <span className={`badge ${totalBp <= 10000 ? 'badge-teal' : 'badge-crimson'}`}>
+              {formatBpAsPercent(totalBp)}
+              {residualBp > 0 && totalBp <= 10000 ? ` + ${formatBpAsPercent(residualBp)} none` : ''}
+            </span>
             <button
               type="button"
-              className={`btn btn-sm ${linkPair && totalBp === 10000 ? 'btn-teal' : ''}`}
-              onClick={() => {
-                const next = !linkPair;
-                setLinkPair(next);
-                if (next && totalBp !== 10000) normalizeTo100();
-              }}
-              aria-pressed={linkPair}
-              title="Keep two scenarios summing to 100%, or unlock to allow residual no-order probability"
+              className={`btn btn-sm ${showDetails ? 'btn-primary' : ''}`}
+              onClick={() => setEditorExpanded((e) => !e)}
+              aria-expanded={showDetails}
             >
-              {linkPair ? '100% Linked' : 'Independent'}
+              {showDetails ? 'Hide Editor ▴' : 'Edit Scenarios ▾'}
             </button>
-          )}
+          </div>
         </div>
 
-        <div className="scenario-cards">
-          {scenarios.map((s, idx) => {
-            const pct = Number((s.probabilityBp / 100).toFixed(2));
-            const isFocused = activeGhostScenarioId === s.id;
-            return (
-              <div key={idx} className={`scenario-item ${isFocused ? 'is-focused' : ''}`}>
-                <div className="scenario-item-top">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
-                    <input
-                      type="text"
-                      className="input-box input-box-text"
-                      style={{ width: 58, fontWeight: 700 }}
-                      aria-label={`Scenario ${idx + 1} ID`}
-                      value={s.id}
-                      onChange={(e) => updateScenario(idx, { id: e.target.value })}
-                    />
-                    <input
-                      type="text"
-                      className="input-box input-box-text"
-                      aria-label={`Scenario ${idx + 1} label`}
-                      value={s.label}
-                      onChange={(e) => updateScenario(idx, { label: e.target.value })}
-                    />
-                  </div>
+        {/* Collapsible Detailed Scenario Editor */}
+        {showDetails && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 6, borderTop: '1px solid var(--line)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span className="panel-subtitle">
+                100% = 10,000 basis points (bp). Unassigned probability mass models &ldquo;no further order&rdquo; at +0 future cost.
+              </span>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {isTwoScenarioPair && (
                   <button
                     type="button"
-                    className="btn btn-icon"
-                    onClick={() => removeScenario(idx)}
-                    title="Remove scenario"
-                    aria-label={`Remove scenario ${s.id}`}
+                    className={`btn btn-sm ${linkPair && totalBp === 10000 ? 'btn-teal' : ''}`}
+                    onClick={() => {
+                      const next = !linkPair;
+                      setLinkPair(next);
+                      if (next && totalBp !== 10000) normalizeTo100();
+                    }}
+                    aria-pressed={linkPair}
                   >
-                    <TrashIcon />
+                    {linkPair ? '100% Linked' : 'Independent'}
                   </button>
-                </div>
-
-                <div className="scenario-slider-row">
-                  <input
-                    type="range"
-                    className="drafting-slider"
-                    min={0}
-                    max={100}
-                    step={1}
-                    aria-label={`Scenario ${s.id} probability percent`}
-                    value={Math.round(pct)}
-                    onChange={(e) => setProbabilityPercent(idx, Number(e.target.value))}
-                  />
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      step={1}
-                      className="input-box"
-                      style={{ width: 60, textAlign: 'right' }}
-                      aria-label={`Scenario ${s.id} probability numeric`}
-                      value={pct}
-                      onChange={(e) => setProbabilityPercent(idx, Number(e.target.value) || 0)}
-                    />
-                    <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-                      %
-                    </span>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <label className="field" style={{ flex: 1 }}>
-                    <span className="field-label">W (mm)</span>
-                    <input
-                      type="number"
-                      min={1}
-                      className="input-box"
-                      value={s.part.width}
-                      onChange={(e) =>
-                        updateScenarioPart(idx, { width: Math.max(1, Number.parseInt(e.target.value, 10) || 1) })
-                      }
-                    />
-                  </label>
-                  <label className="field" style={{ flex: 1 }}>
-                    <span className="field-label">H (mm)</span>
-                    <input
-                      type="number"
-                      min={1}
-                      className="input-box"
-                      value={s.part.height}
-                      onChange={(e) =>
-                        updateScenarioPart(idx, { height: Math.max(1, Number.parseInt(e.target.value, 10) || 1) })
-                      }
-                    />
-                  </label>
-                  <div className="field">
-                    <span className="field-label">Orient</span>
-                    <button
-                      type="button"
-                      className={`rotate-toggle ${s.part.canRotate ? 'is-on' : ''}`}
-                      onClick={() => updateScenarioPart(idx, { canRotate: !s.part.canRotate })}
-                      aria-pressed={s.part.canRotate}
-                    >
-                      <RotateIcon />
-                      {s.part.canRotate ? '90°' : 'Lock'}
-                    </button>
-                  </div>
-                </div>
+                )}
+                {totalBp !== 10000 && scenarios.length > 0 && (
+                  <button type="button" className="btn btn-sm" onClick={normalizeTo100}>
+                    Normalize 100%
+                  </button>
+                )}
+                <button type="button" className="btn btn-sm" onClick={addScenario} disabled={scenarios.length >= 6}>
+                  <PlusIcon /> Scenario
+                </button>
               </div>
-            );
-          })}
-        </div>
+            </div>
+
+            <div className="scenario-cards">
+              {scenarios.map((s, idx) => {
+                const pct = Number((s.probabilityBp / 100).toFixed(2));
+                const isFocused = activeGhostScenarioId === s.id;
+                return (
+                  <div key={idx} className={`scenario-item ${isFocused ? 'is-focused' : ''}`}>
+                    <div className="scenario-item-top">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
+                        <input
+                          type="text"
+                          className="input-box input-box-text"
+                          style={{ width: 58, fontWeight: 700 }}
+                          aria-label={`Scenario ${idx + 1} ID`}
+                          value={s.id}
+                          onChange={(e) => updateScenario(idx, { id: e.target.value })}
+                        />
+                        <input
+                          type="text"
+                          className="input-box input-box-text"
+                          aria-label={`Scenario ${idx + 1} label`}
+                          value={s.label}
+                          onChange={(e) => updateScenario(idx, { label: e.target.value })}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-icon"
+                        onClick={() => removeScenario(idx)}
+                        title="Remove scenario"
+                        aria-label={`Remove scenario ${s.id}`}
+                      >
+                        <TrashIcon />
+                      </button>
+                    </div>
+
+                    <div className="scenario-slider-row">
+                      <input
+                        type="range"
+                        className="drafting-slider"
+                        min={0}
+                        max={100}
+                        step={1}
+                        aria-label={`Scenario ${s.id} probability percent`}
+                        value={Math.round(pct)}
+                        onChange={(e) => setProbabilityPercent(idx, Number(e.target.value))}
+                      />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={1}
+                          className="input-box"
+                          style={{ width: 60, textAlign: 'right' }}
+                          aria-label={`Scenario ${s.id} probability numeric`}
+                          value={pct}
+                          onChange={(e) => setProbabilityPercent(idx, Number(e.target.value) || 0)}
+                        />
+                        <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                          %
+                        </span>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <label className="field" style={{ flex: 1 }}>
+                        <span className="field-label">W (mm)</span>
+                        <input
+                          type="number"
+                          min={1}
+                          className="input-box"
+                          value={s.part.width}
+                          onChange={(e) =>
+                            updateScenarioPart(idx, { width: Math.max(1, Number.parseInt(e.target.value, 10) || 1) })
+                          }
+                        />
+                      </label>
+                      <label className="field" style={{ flex: 1 }}>
+                        <span className="field-label">H (mm)</span>
+                        <input
+                          type="number"
+                          min={1}
+                          className="input-box"
+                          value={s.part.height}
+                          onChange={(e) =>
+                            updateScenarioPart(idx, { height: Math.max(1, Number.parseInt(e.target.value, 10) || 1) })
+                          }
+                        />
+                      </label>
+                      <div className="field">
+                        <span className="field-label">Orient</span>
+                        <button
+                          type="button"
+                          className={`rotate-toggle ${s.part.canRotate ? 'is-on' : ''}`}
+                          onClick={() => updateScenarioPart(idx, { canRotate: !s.part.canRotate })}
+                          aria-pressed={s.part.canRotate}
+                        >
+                          <RotateIcon />
+                          {s.part.canRotate ? '90°' : 'Lock'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {scenarioIssues.length > 0 && (
           <div className="issue-list" role="alert">

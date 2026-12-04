@@ -18,6 +18,7 @@ export function defaultLabState(): PersistedLabState {
     selectedPlanBId: null,
     activeGhostScenarioId: PRESET_FIXTURE_B.scenarios[0]?.id ?? null,
     replaySpeed: 1,
+    committedPlanKey: null,
   };
 }
 
@@ -45,6 +46,7 @@ export function loadLabState(): PersistedLabState {
       selectedPlanBId: typeof parsed.selectedPlanBId === 'string' ? parsed.selectedPlanBId : null,
       activeGhostScenarioId: typeof parsed.activeGhostScenarioId === 'string' ? parsed.activeGhostScenarioId : null,
       replaySpeed,
+      committedPlanKey: typeof parsed.committedPlanKey === 'string' ? parsed.committedPlanKey : null,
     };
   } catch {
     return defaultLabState();

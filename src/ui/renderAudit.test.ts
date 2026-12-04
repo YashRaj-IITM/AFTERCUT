@@ -10,6 +10,7 @@ import { CompareView } from './components/CompareView';
 import { DecisionAtlasPanel } from './components/DecisionAtlasPanel';
 import { DecisionLedgerPanel } from './components/DecisionLedgerPanel';
 import { DecisionsView } from './components/DecisionsView';
+import { OffcutInventoryPanel } from './components/OffcutInventoryPanel';
 import { ParetoAnalysisPanel } from './components/ParetoAnalysisPanel';
 import { VerifyView } from './components/VerifyView';
 import {
@@ -79,6 +80,8 @@ describe('SSR & SVG Geometry Audit across all views', () => {
         bundles,
         planA,
         planB,
+        decisionSuiteResult: null,
+        committedPlanKey: null,
         activeGhostScenarioId: PRESET_FIXTURE_A.scenarios[0]!.id,
         replayStep: null,
         maxReplaySteps: 2,
@@ -93,7 +96,8 @@ describe('SSR & SVG Geometry Audit across all views', () => {
         onSetReplayStep: () => {},
         onResetReplay: () => {},
         onChangeReplaySpeed: () => {},
-        onPromoteOffcutToStock: () => {},
+        onCommitPlanOffcuts: () => {},
+        onClearCommittedInventory: () => {},
       }),
     );
     expect(html).toContain('1,500');
@@ -113,6 +117,8 @@ describe('SSR & SVG Geometry Audit across all views', () => {
         bundles,
         planA,
         planB,
+        decisionSuiteResult: null,
+        committedPlanKey: null,
         activeGhostScenarioId: 'X',
         replayStep: 0,
         maxReplaySteps: 4,
@@ -127,7 +133,8 @@ describe('SSR & SVG Geometry Audit across all views', () => {
         onSetReplayStep: () => {},
         onResetReplay: () => {},
         onChangeReplaySpeed: () => {},
-        onPromoteOffcutToStock: () => {},
+        onCommitPlanOffcuts: () => {},
+        onClearCommittedInventory: () => {},
       }),
     );
     expect(htmlStep0).toContain('RAW 1000×1000');
@@ -141,6 +148,8 @@ describe('SSR & SVG Geometry Audit across all views', () => {
         bundles,
         planA,
         planB,
+        decisionSuiteResult: null,
+        committedPlanKey: null,
         activeGhostScenarioId: 'X',
         replayStep: 2,
         maxReplaySteps: 4,
@@ -155,7 +164,8 @@ describe('SSR & SVG Geometry Audit across all views', () => {
         onSetReplayStep: () => {},
         onResetReplay: () => {},
         onChangeReplaySpeed: () => {},
-        onPromoteOffcutToStock: () => {},
+        onCommitPlanOffcuts: () => {},
+        onClearCommittedInventory: () => {},
       }),
     );
     expect(htmlStep2).toContain('cut-line-active');
@@ -171,9 +181,11 @@ describe('SSR & SVG Geometry Audit across all views', () => {
         bundles,
         planA,
         planB,
+        committedPlanKey: null,
         capabilityComparison: null,
         planACapability: null,
-        onPromoteOffcutToStock: () => {},
+        onCommitPlanOffcuts: () => {},
+        onClearCommittedInventory: () => {},
       }),
     );
     expect(capHtml).toContain('Awaiting src/decision');
@@ -449,7 +461,7 @@ describe('SSR & SVG Geometry Audit across all views', () => {
   it('executes live src/decision engine via evaluateDecisionSuite and renders all views without error', () => {
     const gen = generatePlans(PRESET_FIXTURE_B.problem);
     const { planA, planB } = buildFixtureBundles(PRESET_FIXTURE_B);
-    const suite = evaluateDecisionSuite(
+    const suiteRes = evaluateDecisionSuite(
       decisionEngine,
       PRESET_FIXTURE_B.problem,
       gen.candidates,
@@ -465,16 +477,19 @@ describe('SSR & SVG Geometry Audit across all views', () => {
         })),
       },
     );
-    expect(suite).not.toBeNull();
-    expect(suite!.ledger.evpi.evpiMinor).toBe(250);
-    expect(suite!.capabilityComparison).not.toBeNull();
-    expect(suite!.atlas).not.toBeNull();
-    expect(suite!.boundary).not.toBeNull();
-    expect(suite!.robust).not.toBeNull();
+    expect(suiteRes).not.toBeNull();
+    expect(suiteRes!.ok).toBe(true);
+    if (!suiteRes || !suiteRes.ok) throw new Error('Suite failed');
+    const suite = suiteRes.data;
+    expect(suite.ledger.evpi.evpiMinor).toBe(250);
+    expect(suite.capabilityComparison).not.toBeNull();
+    expect(suite.atlas).not.toBeNull();
+    expect(suite.boundary).not.toBeNull();
+    expect(suite.robust).not.toBeNull();
 
     const capHtml = renderToStaticMarkup(
       React.createElement(CapabilityMapPanel, {
-        comparison: suite!.capabilityComparison,
+        comparison: suite.capabilityComparison,
         scenarios: PRESET_FIXTURE_B.scenarios,
       }),
     );
@@ -482,7 +497,7 @@ describe('SSR & SVG Geometry Audit across all views', () => {
     expect(capHtml).not.toContain('NaN');
 
     const ledgerHtml = renderToStaticMarkup(
-      React.createElement(DecisionLedgerPanel, { ledger: suite!.ledger }),
+      React.createElement(DecisionLedgerPanel, { ledger: suite.ledger }),
     );
     expect(ledgerHtml).toContain('src/decision Connected');
     expect(ledgerHtml).toContain('250');
@@ -490,18 +505,35 @@ describe('SSR & SVG Geometry Audit across all views', () => {
 
     const atlasHtml = renderToStaticMarkup(
       React.createElement(DecisionAtlasPanel, {
-        atlas: suite!.atlas,
-        boundary: suite!.boundary,
-        robust: suite!.robust,
+        atlas: suite.atlas,
+        boundary: suite.boundary,
+        robust: suite.robust,
       }),
     );
     expect(atlasHtml).toContain('src/decision Connected');
     expect(atlasHtml).not.toContain('NaN');
 
     const paretoHtml = renderToStaticMarkup(
-      React.createElement(ParetoAnalysisPanel, { pareto: suite!.pareto }),
+      React.createElement(ParetoAnalysisPanel, { pareto: suite.pareto }),
     );
     expect(paretoHtml).toContain('src/decision Connected');
     expect(paretoHtml).not.toContain('NaN');
+
+    // Inventory correctness: committing planA locks duplicate commits on planA
+    const invHtml = renderToStaticMarkup(
+      React.createElement(OffcutInventoryPanel, {
+        problem: { ...PRESET_FIXTURE_B.problem, inventory: [{ id: 's1-o1', width: 598, height: 598 }] },
+        scenarios: PRESET_FIXTURE_B.scenarios,
+        planA,
+        planB,
+        committedPlanKey: planA.key,
+        highlightedOffcutId: null,
+        onHighlightOffcut: () => {},
+        onCommitPlanOffcuts: () => {},
+        onClearCommittedInventory: () => {},
+      }),
+    );
+    expect(invHtml).toContain(`Committed (${planA.plan.id})`);
+    expect(invHtml).toContain('IN STOCK');
   });
 });
